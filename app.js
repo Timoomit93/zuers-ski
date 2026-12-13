@@ -409,7 +409,8 @@ async function loadLive(){if(ART)return;const L={t:Date.now(),lifts:{},slopes:{}
      for(const nr in sl){L.slopes[nr]=sl[nr];if(OUR_REFS.has(nr)){stt++;if(sl[nr]=='open')so++}}L.cnt={lo,lt,so,stt};
      const P0=j.pois||{},cams=[];for(const g of ['2816','2809','2807'])for(const c of P0[g]||[]){const p=c.popup||{};let th='';try{th=decodeURIComponent(String(p.thumbnail||'').split('link=')[1]||'').split('&img_')[0]}catch(e){}
        let img=/wtvpict|panodata|foto-webcam/.test(th)?th:(p.info&&p.info.img)||th;if(!img||!/^https:/.test(img))continue;img=img.replace(/\/current\/1200\.jpg$/,'/current/720.jpg');
-       const link=/^https:/.test(p.desc||'')?p.desc.replace(/current\/\d+\.jpg$/,''):img;cams.push({n:String(p.title||'Webcam'),img,link})}
+       const link=/^https:/.test(p.desc||'')?p.desc.replace(/current\/\d+\.jpg$/,''):img;const ii=(p.info&&p.info.img)||'';let tb=/wtvthmb/.test(ii)?ii:img.replace('/current/720.jpg','/current/400.jpg');if(/panomax/.test(img))tb=img;
+       cams.push({n:String(p.title||'Webcam'),img,tb,alt:ii&&ii!=img?ii:'',link})}
      const ORD=['Zürs','Lech','Stuben','St. Anton'];const rk=n=>{const i=ORD.findIndex(o=>n.includes(o));return i<0?9:i};cams.sort((a,b)=>rk(a.n)-rk(b.n));if(cams.length)L.cams=cams;ok++}),
    getJSON('https://static.avalanche.report/weather_stations/stations.geojson').then(j=>{const want=['Ulmerhütte','Gampberg Schneestation','Kapall Schneestation','Rendl Riffel 1','Äußere Rendlalpe'];
      const st=(j.features||[]).filter(f=>want.includes(f.properties.name)&&f.properties.HS!=null).map(f=>({n:f.properties.name.replace(' Schneestation','').replace(' 1',''),h:Math.round(f.geometry.coordinates[2]||0),hs:Math.round(f.properties.HS),n24:f.properties.N24!=null?Math.round(f.properties.N24):null,d:f.properties.date}));
@@ -448,13 +449,16 @@ function drawLive(failed){const el=$('#live');
      <div class="bigv">${mt!=null?Math.round(mt*100):(L.snow?L.snow[0].hs:'–')} cm<small>am Berg${mz!=null?' · '+Math.round(mz*100)+' cm im Ort':''}</small></div>
      <div class="snow">${rows.map(row).join('')}${(L.snow||[]).map(row).join('')}</div>
      <div class="sub" style="color:var(--mute);font-size:13px;margin-top:6px">Gemessen an Stationen des Lawinenwarndienstes Tirol rund um St. Anton (+ = Neuschnee 24 h). Zürs und Trittkopf aus dem Wettermodell.</div></div>`}}
-  if(L.cams&&L.cams.length){const bust=Math.floor(Date.now()/6e5);s+=`<div class="lv"><h3>Webcams<span>${L.cams.length} Kameras</span></h3><div class="cams">${L.cams.map((c,i)=>`<button data-cam="${i}"><img loading="lazy" alt="" src="${esc(c.img+(c.img.includes('?')?'&':'?')+'_='+bust)}" onerror="this.parentNode.classList.add('err')"><span>${esc(c.n)}</span></button>`).join('')}</div></div>`}
+  if(L.cams&&L.cams.length){const bust=Math.floor(Date.now()/6e5);s+=`<div class="lv"><h3>Webcams<span>${L.cams.length} Kameras</span></h3><div class="cams">${L.cams.map((c,i)=>`<button data-cam="${i}"><img alt="" referrerpolicy="no-referrer" decoding="async" src="${esc(camUrl(c.tb||c.img,bust))}" data-alt="${esc(camUrl(c.tb&&c.tb!=c.img?c.img:(c.alt||''),bust))}"><span>${esc(c.n)}</span></button>`).join('')}</div><p class="sub" id="camErr" hidden style="color:var(--mute);font-size:13px;margin:6px 0 0">Einige Bilder laden gerade nicht. <button class="lnk" id="camRe">Nochmal versuchen</button></p></div>`}
   el.innerHTML=s||'<div class="lv">Keine Live-Daten.</div>';
   el.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>openCam(+b.dataset.cam));
+  el.querySelectorAll('.cams img').forEach(im=>{im.onerror=()=>{const a=im.dataset.alt;if(a&&im.src!=a){im.dataset.alt='';im.src=a;return}im.parentNode.classList.add('err');const e=$('#camErr');if(e)e.hidden=false}});
+  const cr=$('#camRe');if(cr)cr.onclick=()=>drawLive();
   $('#liveFoot').textContent=(navigator.onLine?'':'Offline: letzter Stand, Webcams brauchen Netz. ')+'Quellen: Ski Arlberg, Lawinenwarndienste Vorarlberg und Tirol, Open-Meteo, feratel, Panomax, foto-webcam.eu.';
   const lb=$('#lvLifts');if(lb)lb.onclick=()=>{showTab('karte')}}
+const camUrl=(u,b)=>u?u+(u.includes('?')?'&':'?')+'_='+b:'';
 function openCam(i){const c=LIVE.cams[i];if(!c)return;const o=document.createElement('div');o.className='camv';const src=c.img.replace('/current/720.jpg','/current/1200.jpg')+(c.img.includes('?')?'&':'?')+'_='+Date.now();
-  o.innerHTML=`<div class="camb"><img alt="${esc(c.n)}" src="${esc(src)}"><div class="camf"><b>${esc(c.n)}</b><a href="${esc(c.link)}" target="_blank" rel="noopener">Live-Seite ›</a><button aria-label="Schließen">✕</button></div></div>`;
+  o.innerHTML=`<div class="camb"><img alt="${esc(c.n)}" referrerpolicy="no-referrer" src="${esc(src)}" onerror="if(!this.dataset.r){this.dataset.r=1;this.src='${esc(c.img)}'}else{this.alt='Bild gerade nicht erreichbar';}"><div class="camf"><b>${esc(c.n)}</b><a href="${esc(c.link)}" target="_blank" rel="noopener">Live-Seite ›</a><button aria-label="Schließen">✕</button></div></div>`;
   o.onclick=ev=>{if(ev.target==o||ev.target.closest('button'))o.remove()};document.body.appendChild(o)}
 $('#liveRe').onclick=()=>{$('#live').style.opacity=.5;loadLive().finally(()=>$('#live').style.opacity=1)};
 
