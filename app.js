@@ -449,15 +449,19 @@ function drawLive(failed){const el=$('#live');
      <div class="bigv">${mt!=null?Math.round(mt*100):(L.snow?L.snow[0].hs:'–')} cm<small>am Berg${mz!=null?' · '+Math.round(mz*100)+' cm im Ort':''}</small></div>
      <div class="snow">${rows.map(row).join('')}${(L.snow||[]).map(row).join('')}</div>
      <div class="sub" style="color:var(--mute);font-size:13px;margin-top:6px">Gemessen an Stationen des Lawinenwarndienstes Tirol rund um St. Anton (+ = Neuschnee 24 h). Zürs und Trittkopf aus dem Wettermodell.</div></div>`}}
-  if(L.cams&&L.cams.length){const bust=Math.floor(Date.now()/6e5);s+=`<div class="lv"><h3>Webcams<span>${L.cams.length} Kameras</span></h3><div class="cams">${L.cams.map((c,i)=>`<button data-cam="${i}"><img alt="" referrerpolicy="no-referrer" decoding="async" src="${esc(camUrl(c.tb||c.img,bust))}" data-alt="${esc(camUrl(c.tb&&c.tb!=c.img?c.img:(c.alt||''),bust))}"><span>${esc(c.n)}</span></button>`).join('')}</div><p class="sub" id="camErr" hidden style="color:var(--mute);font-size:13px;margin:6px 0 0">Einige Bilder laden gerade nicht. <button class="lnk" id="camRe">Nochmal versuchen</button></p></div>`}
+  {const CL=L.cams&&L.cams.length?L.cams:CAMS0;camList=CL;const bust=Math.floor(Date.now()/6e5);s+=`<div class="lv"><h3>Webcams<span>${CL.length} Kameras</span></h3><div class="cams">${CL.map((c,i)=>`<button data-cam="${i}"><img alt="" referrerpolicy="no-referrer" decoding="async" src="${esc(camUrl(c.tb||c.img,bust))}" data-alt="${esc(camUrl(c.tb&&c.tb!=c.img?c.img:(c.alt||''),bust))}"><span>${esc(c.n)}</span></button>`).join('')}</div><p class="sub" id="camErr" hidden style="color:var(--mute);font-size:13px;margin:6px 0 0">Einige Bilder laden gerade nicht. <button class="lnk" id="camRe">Nochmal versuchen</button></p></div>`}
   el.innerHTML=s||'<div class="lv">Keine Live-Daten.</div>';
   el.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>openCam(+b.dataset.cam));
   el.querySelectorAll('.cams img').forEach(im=>{im.onerror=()=>{const a=im.dataset.alt;if(a&&im.src!=a){im.dataset.alt='';im.src=a;return}im.parentNode.classList.add('err');const e=$('#camErr');if(e)e.hidden=false}});
   const cr=$('#camRe');if(cr)cr.onclick=()=>drawLive();
   $('#liveFoot').textContent=(navigator.onLine?'':'Offline: letzter Stand, Webcams brauchen Netz. ')+'Quellen: Ski Arlberg, Lawinenwarndienste Vorarlberg und Tirol, Open-Meteo, feratel, Panomax, foto-webcam.eu.';
   const lb=$('#lvLifts');if(lb)lb.onclick=()=>{showTab('karte')}}
+const FT=id=>({n:'',img:`https://wtvpict.feratel.com/picture/37/${id}.jpeg?dcsdesign=intermaps`,tb:`https://wtvthmb.feratel.com/thumbnails/${id}.jpeg?t=38`,link:`https://webtv.feratel.com/webtv/?design=v5&pg=A2CA5813-2332-446C-A7E6-3A5480304592&c0=0&cam=${id}`});
+const FW=n=>({img:`https://www.foto-webcam.eu/webcam/${n}/current/720.jpg`,tb:`https://www.foto-webcam.eu/webcam/${n}/current/400.jpg`,link:`https://www.foto-webcam.eu/webcam/${n}/`});
+const CAMS0=[['Seekopf, Zürs',FT(5813)],['Trittkopf, Zürs',FT(5811)],['Rüfikopf, Lech',FW('ruefikopf')],['Oberlech, Lech',FT(5812)],['Zug, Lech',FT(5814)],['Flühen, Lech',FT(5810)],['Kriegerhorn, Lech',{img:'https://panodata.panomax.com/cams/982/preview_og.jpg',link:'https://kriegerhorn.skiarlberg.at/'}],['Stuben am Arlberg',FW('stuben')],['Albona, Stuben',FT(5840)],['Valluga, St. Anton',FT(5690)],['Galzig, St. Anton',FT(5691)],['Gampen, St. Anton',FT(5692)],['Rendl, St. Anton',FT(5694)],['St. Christoph',FT(5695)]].map(([n,c])=>({...c,n}));
 const camUrl=(u,b)=>u?u+(u.includes('?')?'&':'?')+'_='+b:'';
-function openCam(i){const c=LIVE.cams[i];if(!c)return;const o=document.createElement('div');o.className='camv';const src=c.img.replace('/current/720.jpg','/current/1200.jpg')+(c.img.includes('?')?'&':'?')+'_='+Date.now();
+let camList=[];
+function openCam(i){const c=camList[i];if(!c)return;const o=document.createElement('div');o.className='camv';const src=c.img.replace('/current/720.jpg','/current/1200.jpg')+(c.img.includes('?')?'&':'?')+'_='+Date.now();
   o.innerHTML=`<div class="camb"><img alt="${esc(c.n)}" referrerpolicy="no-referrer" src="${esc(src)}" onerror="if(!this.dataset.r){this.dataset.r=1;this.src='${esc(c.img)}'}else{this.alt='Bild gerade nicht erreichbar';}"><div class="camf"><b>${esc(c.n)}</b><a href="${esc(c.link)}" target="_blank" rel="noopener">Live-Seite ›</a><button aria-label="Schließen">✕</button></div></div>`;
   o.onclick=ev=>{if(ev.target==o||ev.target.closest('button'))o.remove()};document.body.appendChild(o)}
 $('#liveRe').onclick=()=>{$('#live').style.opacity=.5;loadLive().finally(()=>$('#live').style.opacity=1)};
@@ -529,8 +533,9 @@ async function offlineState(){if(ART){$('#offSub').textContent='Offline geht nur
   const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   $('#installSub').textContent=standalone?'Installiert ✓':'iPhone: in Safari Teilen › Zum Home-Bildschirm. Android: Menü › App installieren.';
   if(!('serviceWorker' in navigator)){$('#offSub').textContent='Dieser Browser kann nichts offline speichern.';return}
-  try{await navigator.serviceWorker.ready;const c=await caches.open('zs-app');const ks=await c.keys();$('#offSub').textContent=ks.length>=6?'Gespeichert: funktioniert ohne Netz':'Wird gespeichert …';$('#offVal').textContent=ks.length>=6?'✓':''}catch(e){$('#offSub').textContent='Wird beim nächsten Start gespeichert.'}}
-if(!ART&&'serviceWorker' in navigator&&location.protocol=='https:')navigator.serviceWorker.register('sw.js').then(()=>setTimeout(offlineState,2500)).catch(()=>{});
+  try{await navigator.serviceWorker.ready;const c=await caches.open('zs-app-4');const ks=await c.keys();$('#offSub').textContent=ks.length>=6?'Gespeichert: funktioniert ohne Netz':'Wird gespeichert …';$('#offVal').textContent=ks.length>=6?'✓':''}catch(e){$('#offSub').textContent='Wird beim nächsten Start gespeichert.'}}
+if(!ART&&'serviceWorker' in navigator&&location.protocol=='https:'){let had=!!navigator.serviceWorker.controller,rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl){rl=true;location.reload()}});
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});setTimeout(offlineState,2500)}).catch(()=>{})}
 
 // Start
 drawFilters();drawLayers();drawPresets();drawPeople();drawChat();drawLive();applyFrac(tabFrac('heute'));setTimeout(fitAll,60);offlineUI();offlineState();
