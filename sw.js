@@ -5,6 +5,6 @@ self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(
 self.addEventListener('activate',e=>{e.waitUntil(self.clients.claim())});
 self.addEventListener('fetch',e=>{const r=e.request;if(r.method!='GET')return;const u=new URL(r.url);
   if(u.origin==location.origin){e.respondWith(caches.open(V).then(async c=>{const hit=await c.match(r,{ignoreSearch:true});
-    const net=fetch(r).then(res=>{if(res.ok)c.put(r,res.clone());return res}).catch(()=>null);
+    const net=fetch(r,{cache:'no-cache'}).then(res=>{if(res.ok)c.put(r,res.clone());return res}).catch(()=>null);
     if(hit){e.waitUntil(net);return hit}return (await net)||(r.mode=='navigate'?c.match('index.html'):Response.error())}));return}
   if(/intermaps\.com|avalanche\.report|open-meteo\.com/.test(u.host)){e.respondWith(fetch(r).then(res=>{if(res.ok){const cl=res.clone();caches.open(LIVE).then(c=>c.put(r.url,cl))}return res}).catch(()=>caches.open(LIVE).then(c=>c.match(r.url)).then(x=>x||Response.error())))}});
