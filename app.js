@@ -449,15 +449,15 @@ async function mqttGroup(secret){
   const key=await crypto.subtle.importKey('raw',await hash(raw),'AES-GCM',false,['encrypt','decrypt']);
   const topic='zskiapp/v1/'+[...(await hash('topic:'+secret))].slice(0,16).map(b=>b.toString(16).padStart(2,'0')).join('');
   if(!window.mqtt)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='lib/mqtt.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
-  const state=new Map(),subs=[];let conn=0;
+  const state=new Map(),subs=[],pend=new Map();let conn=0;
   const emit=()=>{for(const f of subs)f()};
   const onMsg=async(t,buf)=>{try{if(!buf||!buf.length)return;const a=new Uint8Array(buf);const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(0,12)},key,a.slice(12));const o=JSON.parse(new TextDecoder().decode(pt));
     const path=t.slice(topic.length+1);const cur=state.get(path);if(!cur||o._u>=cur._u){state.set(path,o);emit()}}catch(e){}};
   const clients=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'].map(u=>{const c=mqtt.connect(u,{clientId:'zs_'+Math.random().toString(36).slice(2,12),clean:true,keepalive:30,reconnectPeriod:4000,connectTimeout:10000});
-    c.on('connect',()=>{conn++;c.subscribe(topic+'/#',{qos:1});status()});c.on('close',()=>{if(c._was)conn--;c._was=false;status()});c.on('connect',()=>c._was=true);c.on('message',onMsg);return c});
+    c.on('connect',()=>{conn++;c.subscribe(topic+'/#',{qos:1});for(const [p,m] of pend)c.publish(topic+'/'+p,m,{qos:1,retain:true});pend.clear();status()});c.on('close',()=>{if(c._was)conn--;c._was=false;status()});c.on('connect',()=>c._was=true);c.on('message',onMsg);return c});
   const status=()=>{grpConn=clients.filter(c=>c.connected).length;drawGroupCard()};
   async function put(path,v){const o={v,_u:Date.now()};state.set(path,o);emit();const iv=crypto.getRandomValues(new Uint8Array(12));const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(o))));
-    const msg=new Uint8Array(12+ct.length);msg.set(iv);msg.set(ct,12);let sent=0;for(const c of clients)if(c.connected){c.publish(topic+'/'+path,msg,{qos:1,retain:true});sent++}if(!sent)throw new Error('offline')}
+    const msg=new Uint8Array(12+ct.length);msg.set(iv);msg.set(ct,12);let sent=0;for(const c of clients)if(c.connected){c.publish(topic+'/'+path,msg,{qos:1,retain:true});sent++}if(!sent)pend.set(path,msg)}
   const docs=pre=>[...state].filter(([p,o])=>p.startsWith(pre+'/')&&o.v&&typeof o.v=='object').map(([p,o])=>({id:p.slice(pre.length+1),exists:true,data:()=>o.v}));
   const coll=name=>({onSnapshot(cb){const f=()=>cb({docs:docs(name),metadata:{fromCache:false}});subs.push(f);f()},orderBy(){return this},limit(){return this},
     add(v){return put(name+'/'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),v)}});
