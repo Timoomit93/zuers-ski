@@ -66,6 +66,7 @@ function fitAll(){fitTo(60,60,D.W-60,D.H-60,0)}
 const k=()=>vb.w/(box.clientWidth||1);
 function setVb(){svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);const m=k()*100*10;const nice=[50,100,200,500,1000,2000,5000,10000].find(v=>v>=m*.6)||10000;$('#scale').innerHTML=`${nice>=1000?nice/1000+' km':nice+' m'}<i style="width:${nice/10/k()}px"></i>`}
 const COL={blue:'var(--blue)',red:'var(--red)',black:'var(--black)',route:'var(--route)',free:'var(--route)',lift:'var(--lift)',walk:'#8e8e93'};
+const MCOL={blue:'#2f6fd6',red:'#e23b46',black:'#1c1c1e',route:'#e0782a',free:'#e0782a'};
 const pts=p=>p.map(q=>q[0]+','+q[1]).join(' ');
 const NS='vector-effect="non-scaling-stroke"';
 // Linien (Pisten, Lifte, Route) – Strichbreite in Bildschirmpixeln, nur bei Änderungen neu
@@ -74,10 +75,10 @@ function drawLines(){const hasR=route.length>0,inR=new Set(route.flatMap(L=>L.w)
   const order=['free','blue','red','black','route','lift'];
   for(const t of order)for(const w of WY){if(w.c!=t)continue;if(t=='free'&&!layers.free&&!inR.has(w.i))continue;const on=selW==w.i,cl=isClosed(w);
     const dim=(hasR&&!inR.has(w.i)&&!on)||(tab=='route'&&!hasR&&w.c!='lift'&&!allow[w.c=='free'?'route':w.c]);const op=dim?.3:cl?.55:1,P2=pts(w.p);
-    if(t=='lift'){s+=`<polyline points="${P2}" fill="none" stroke="#fff" stroke-width="${on?6:4}" ${NS} opacity="${op*.85}"/><polyline points="${P2}" fill="none" stroke="${on?'var(--tint)':cl?'#8e8e93':'var(--lift)'}" stroke-width="${on?3:1.8}" ${cl?'stroke-dasharray="5 4"':''} ${NS} opacity="${op}"/>`;continue}
-    const c=cl?'#8e8e93':COL[t],wd=t=='free'?2:3.2;
+    if(t=='lift'){s+=`<polyline points="${P2}" fill="none" stroke="#fff" stroke-width="${on?6:3.4}" ${NS} opacity="${op*.6}"/><polyline points="${P2}" fill="none" stroke="${on?'var(--tint)':cl?'#8e8e93':'#2c2c30'}" stroke-width="${on?3:1.5}" ${cl?'stroke-dasharray="5 4"':''} ${NS} opacity="${op}"/>`;continue}
+    const c=cl?'#8e8e93':MCOL[t],wd=t=='free'?1.6:2.4;
     if(on)s+=`<polyline points="${P2}" fill="none" stroke="var(--tint)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" ${NS} opacity=".3"/>`;
-    s+=`<polyline points="${P2}" fill="none" stroke="#fff" stroke-width="${wd+2}" stroke-linecap="round" stroke-linejoin="round" ${NS} opacity="${op*(t=='free'?.5:.85)}"/><polyline points="${P2}" fill="none" stroke="${c}" stroke-width="${wd}" ${t=='route'||cl?'stroke-dasharray="6 4"':t=='free'?'stroke-dasharray="2 4"':''} stroke-linecap="round" stroke-linejoin="round" ${NS} opacity="${op}"/>`}
+    s+=`<polyline points="${P2}" fill="none" stroke="#fff" stroke-width="${wd+1.6}" stroke-linecap="round" stroke-linejoin="round" ${NS} opacity="${op*(t=='free'?.35:.6)}"/><polyline points="${P2}" fill="none" stroke="${c}" stroke-width="${wd}" ${t=='route'||cl?'stroke-dasharray="6 4"':t=='free'?'stroke-dasharray="2 4"':''} stroke-linecap="round" stroke-linejoin="round" ${NS} opacity="${op}"/>`}
   for(const L of route){const P2=pts(L.p);s+=`<polyline points="${P2}" fill="none" stroke="var(--tint)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" ${NS} opacity=".28"/><polyline points="${P2}" fill="none" stroke="${L.t=='lift'?'var(--tint)':COL[L.t]}" stroke-width="${L.t=='lift'?3:4.5}" ${L.t=='walk'?'stroke-dasharray="2 5"':''} stroke-linecap="round" stroke-linejoin="round" ${NS}/>`}
   for(const w of WY){if(w.c=='free'&&!layers.free)continue;s+=`<polyline data-w="${w.i}" points="${pts(w.p)}" fill="none" stroke="transparent" stroke-width="18" ${NS} style="cursor:pointer"/>`}
   $('#lines').innerHTML=s}
@@ -88,13 +89,13 @@ function drawBase(){const u=k();let s='';
   if(u<2.2)for(const w of WY){if(w.c!='lift')continue;const b=w.p[w.p.length-1];s+=`<rect x="${b[0]-2.5*u}" y="${b[1]-2.5*u}" width="${5*u}" height="${5*u}" fill="${isClosed(w)?'#8e8e93':'var(--lift)'}"/>`}
   if(layers.huts)HUTS.forEach((h,i)=>{s+=`<g data-hut="${i}" style="cursor:pointer"><circle cx="${h.x}" cy="${h.y}" r="${16*u}" fill="transparent"/><rect x="${h.x-8*u}" y="${h.y-8*u}" width="${16*u}" height="${16*u}" rx="${4*u}" fill="var(--hut)" stroke="#fff" stroke-width="${1.5*u}"/><path d="M${h.x-4.5*u} ${h.y+.5*u}L${h.x} ${h.y-4*u}L${h.x+4.5*u} ${h.y+.5*u}V${h.y+4.5*u}H${h.x-4.5*u}Z" fill="#fff"/></g>`});
   const placed=[];const fs=13*u;const keys=Object.keys(P).filter(id=>id!='HO').sort((a,b)=>(P[a].t=='v'?0:1)-(P[b].t=='v'?0:1));
-  for(const id of keys){const n=P[id],v=n.t=='v',isSel=sel==id,r=(v?6:4.5)*u;
+  for(const id of keys){const n=P[id],v=n.t=='v',isSel=sel==id,r=(v?4:4.5)*u;
     s+=`<g data-n="${id}" style="cursor:pointer"><circle cx="${n.x}" cy="${n.y}" r="${22*u}" fill="transparent"/>${isSel?`<circle cx="${n.x}" cy="${n.y}" r="${13*u}" fill="var(--tint)" opacity=".3"/>`:''}<circle cx="${n.x}" cy="${n.y}" r="${r}" fill="${isSel?'var(--tint)':v?'#1c1c1e':'#fff'}" stroke="${isSel?'#fff':'#1c1c1e'}" stroke-width="${2*u}"/></g>`;
     if(u>3.2&&!v&&!isSel)continue;
-    const lab=n.n,f=(v?fs*1.12:fs),w=lab.length*f*.55,h=f;
+    const lab=n.n,f=(v?fs*1.55:fs),w=lab.length*f*.55,h=f;
     const cands=[[n.x+9*u,n.y-5*u,'start'],[n.x-9*u,n.y-5*u,'end'],[n.x,n.y-12*u,'middle'],[n.x,n.y+f+8*u,'middle']];
     for(const [lx,ly,an] of cands){const x0=an=='start'?lx:an=='end'?lx-w:lx-w/2,bb=[x0,ly-h,x0+w,ly+3*u];
-      if(!placed.some(p=>bb[0]<p[2]&&bb[2]>p[0]&&bb[1]<p[3]&&bb[3]>p[1])||(isSel||v)&&an=='middle'&&ly>n.y){placed.push(bb);s+=`<text x="${lx}" y="${ly}" text-anchor="${an}" class="lbl" style="font-size:${f}px;font-weight:${v?700:600};stroke-width:${3*u}px">${esc(lab)}${!v?`<tspan style="font-weight:400;font-size:${f*.8}px" fill="#555"> ${n.h}</tspan>`:''}</text>`;break}}}
+      if(!placed.some(p=>bb[0]<p[2]&&bb[2]>p[0]&&bb[1]<p[3]&&bb[3]>p[1])||(isSel||v)&&an=='middle'&&ly>n.y){placed.push(bb);s+=`<text x="${lx}" y="${ly}" text-anchor="${an}" class="lbl" style="font-size:${f}px;font-weight:${v?800:600};${v?"font-family:Georgia,'Times New Roman',serif;font-style:italic;letter-spacing:-.01em;":''}stroke-width:${(v?3.6:3)*u}px">${esc(lab)}${!v?`<tspan style="font-weight:400;font-size:${f*.8}px" fill="#555"> ${n.h}</tspan>`:`<tspan x="${lx}" dy="${fs*.95}" style="font:600 ${fs*.75}px -apple-system,system-ui,sans-serif;fill:#333">${n.h}</tspan>`}</text>`;break}}}
   {const h=HOTEL,on=sel=='HO',cy=h.y-22*u;s+=`<g data-n="HO" style="cursor:pointer"><circle cx="${h.x}" cy="${cy}" r="${20*u}" fill="transparent"/>${on?`<circle cx="${h.x}" cy="${cy}" r="${19*u}" fill="var(--hotel)" opacity=".3"/>`:''}<path d="M${h.x} ${h.y}L${h.x-7*u} ${cy+8*u}A${13*u} ${13*u} 0 1 1 ${h.x+7*u} ${cy+8*u}Z" fill="var(--hotel)" stroke="#fff" stroke-width="${2*u}" stroke-linejoin="round"/><g transform="translate(${h.x-8*u} ${cy-8*u}) scale(${.667*u})">${ICO.bed.replace(/<\/?svg[^>]*>/g,'')}</g>`+(u<3.2?`<text x="${h.x+17*u}" y="${cy+4*u}" class="lbl" style="font-size:${13*u}px;font-weight:700;fill:var(--hotel);stroke-width:${3.2*u}px">Hotel Ulli</text>`:'')+'</g>'}
   $('#base').innerHTML=s;setVb()}
 function drawDyn(){const u=k();let s='';const ps=layers.people?visiblePeople():visiblePeople().filter(p=>p.self);
@@ -533,7 +534,7 @@ async function offlineState(){if(ART){$('#offSub').textContent='Offline geht nur
   const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   $('#installSub').textContent=standalone?'Installiert ✓':'iPhone: in Safari Teilen › Zum Home-Bildschirm. Android: Menü › App installieren.';
   if(!('serviceWorker' in navigator)){$('#offSub').textContent='Dieser Browser kann nichts offline speichern.';return}
-  try{await navigator.serviceWorker.ready;const c=await caches.open('zs-app-4');const ks=await c.keys();$('#offSub').textContent=ks.length>=6?'Gespeichert: funktioniert ohne Netz':'Wird gespeichert …';$('#offVal').textContent=ks.length>=6?'✓':''}catch(e){$('#offSub').textContent='Wird beim nächsten Start gespeichert.'}}
+  try{await navigator.serviceWorker.ready;const c=await caches.open('zs-app-5');const ks=await c.keys();$('#offSub').textContent=ks.length>=6?'Gespeichert: funktioniert ohne Netz':'Wird gespeichert …';$('#offVal').textContent=ks.length>=6?'✓':''}catch(e){$('#offSub').textContent='Wird beim nächsten Start gespeichert.'}}
 if(!ART&&'serviceWorker' in navigator&&location.protocol=='https:'){let had=!!navigator.serviceWorker.controller,rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl){rl=true;location.reload()}});
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});setTimeout(offlineState,2500)}).catch(()=>{})}
 

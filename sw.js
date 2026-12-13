@@ -1,5 +1,5 @@
 // Offline: App-Dateien aus dem Speicher, im Hintergrund aktualisieren; Live-Daten mit letztem Stand als Ersatz
-const V='zs-app-4',LIVE='zs-live';
+const V='zs-app-5',LIVE='zs-live';
 const FILES=['./','index.html','app.js','engine.js','data.js','relief.jpg','relief-wide.jpg','lib/mqtt.min.js','lib/qrcode.js','manifest.webmanifest','icon-192.png','icon-512.png','icon-180.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>Promise.all(FILES.map(f=>fetch(new Request(f,{cache:'reload'})).then(r=>{if(r.ok)return c.put(f,r)}).catch(()=>{})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!=V&&k!=LIVE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
