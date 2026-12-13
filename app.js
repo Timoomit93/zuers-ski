@@ -41,7 +41,7 @@ qr:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
 
 // Zustand
 let tab='heute',route=[],routeTitle='',picking=false,sel=null,selW=null,card=null;
-let demo=store.get('demo',true),share=store.get('share',true),allow=store.get('allow',{blue:true,red:true,black:false,route:false}),layers=Object.assign({huts:true,people:true,tracks:true,free:false},store.get('layers',{}));
+let demo=store.get('demo2',false),share=store.get('share',true),allow=store.get('allow',{blue:true,red:true,black:false,route:false}),layers=Object.assign({huts:true,people:true,tracks:true,free:false},store.get('layers',{}));
 let onlyOpen=store.get('onlyOpen',true);
 const COLORS=['#ff3b30','#ff9500','#ffcc00','#34c759','#00c7be','#007aff','#5856d6','#af52de','#ff2d55','#a2845e'];
 let me=store.get('me',null);if(!me||!me.id){me={id:'m'+Math.random().toString(36).slice(2,10),name:'',color:COLORS[Math.floor(Math.random()*COLORS.length)]};store.set('me',me)}
@@ -345,7 +345,7 @@ function startPick(){if(!me.name){showTab('gruppe');return}if(gpsOn&&mine.la!=nu
 $('#setPos').onclick=startPick;$('#qPos').onclick=startPick;
 $('#hintX').onclick=()=>{picking=false;$('#hint').classList.remove('on')};
 $('#shareSw').onchange=ev=>{share=ev.target.checked;store.set('share',share);saveMine(true)};
-$('#demoSw').onchange=ev=>{demo=ev.target.checked;store.set('demo',demo);drawPeople();drawDyn();drawChat()};
+$('#demoSw').onchange=ev=>{demo=ev.target.checked;store.set('demo2',demo);drawPeople();drawDyn();drawChat()};
 $('#day').onchange=ev=>{day=ev.target.value;drawPeople();drawDyn()};
 let clearArm=0;$('#clearDay').onclick=ev=>{const b=ev.currentTarget.querySelector('.txt');if(Date.now()-clearArm>4000){clearArm=Date.now();b.textContent='Wirklich löschen? Nochmal tippen';return}
   clearArm=0;b.textContent='Heutige Spur löschen';if(mine.tracks)delete mine.tracks[today()];saveMine(true);drawPeople();drawDyn()};
