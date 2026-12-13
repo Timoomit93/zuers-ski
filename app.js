@@ -52,7 +52,7 @@ let LIVE=store.get('live',null);// {t, lifts:{name:status}, slopes:{nr:status}, 
 function status(w){if(!LIVE||!LIVE.lifts)return null;if(w.c=='lift'){const s=LIVE.lifts[lnorm(w.n)];return s||null}
   if(w.r&&LIVE.slopes){const s=LIVE.slopes[w.r];return s||null}return null}
 const isClosed=w=>status(w)=='closed';
-const closedFn=()=>LIVE&&onlyOpen&&Date.now()-LIVE.t<18*3600e3?isClosed:null;
+const closedFn=()=>LIVE&&onlyOpen&&Date.now()-LIVE.t<18*3600e3?(w=>isClosed(w)||(w.c=='lift'&&liftShut(w))):null;
 
 // Karte
 const svg=$('#map'),box=$('#mapbox');let vb={x:0,y:0,w:D.W,h:D.H};
@@ -303,14 +303,15 @@ function where(p){if(p.la==null)return 'Noch kein Standort';const [x,y]=toXY(p.l
 function ago(t){if(!t)return '';const m=Math.round((Date.now()-t)/60000);return m<1?'gerade eben':m<60?`vor ${m} Min.`:m<1440?`vor ${Math.round(m/60)} Std.`:'vor über einem Tag'}
 let shown=[];const note=t=>{$('#syncNote').textContent=t};
 function drawPeople(){const ps=visiblePeople();shown=ps;
-  $('#people').innerHTML=ps.map((p,i)=>`<button class="item ${p.la!=null?'chev':''}" data-who="${i}"><span class="ico" style="background:${esc(p.color)};border-radius:50%">${esc((p.name||'?')[0].toUpperCase())}</span><span class="txt">${esc(p.name)}${p.self?' (du)':''}${p.demo?' · Demo':''}<span class="sub">${esc(where(p))}${p.la!=null?' · '+ago(p.t):''}</span></span></button>`).join('');
+  $('#people').innerHTML=ps.map((p,i)=>{const r=!p.self&&rel(p);return `<div class="item pp"><button class="ppm" data-who="${i}"><span class="ico" style="background:${esc(p.color)};border-radius:50%">${esc((p.name||'?')[0].toUpperCase())}</span><span class="txt">${esc(p.name)}${p.self?' (du)':''}${p.demo?' · Demo':''}<span class="sub">${esc(where(p))}${p.la!=null?' · zuletzt '+ago(p.t):''}</span></span>${r?`<span class="ppd">${arrow(r.g)}<b>${fmtD(r.d)}</b><small>${r.dir}</small></span>`:''}</button>${!p.self&&p.la!=null?`<button class="ppr" data-rt="${i}" aria-label="Route zu ${esc(p.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h6a4 4 0 010 8h-2a4 4 0 000 8h6"/></svg><span>Route</span></button>`:''}</div>`}).join('');
+  $('#people').querySelectorAll('[data-rt]').forEach(b=>b.onclick=()=>routeTo(shown[+b.dataset.rt]));
   const days=new Set([today()]);for(const p of ps)for(const d in (p.tracks||{}))if(/^\d{4}-\d\d-\d\d$/.test(d))days.add(d);
   $('#day').innerHTML=[...days].sort().reverse().map(d=>`<option value="${d}">${d==today()?'Heute':new Date(d+'T12:00').toLocaleDateString('de',{weekday:'short',day:'numeric',month:'short'})}</option>`).join('');$('#day').value=day;
   const st=dayStats((mine.tracks||{})[day]||[]);
   $('#myStats').innerHTML=`<div><b>${nf(st.m/1000,1)} km</b><span>bergab gefahren</span></div><div><b>${nf(st.dn)} m</b><span>Tiefenmeter</span></div><div><b>${st.runs} / ${st.lifts}</b><span>Abfahrten / Lifte</span></div>`;
   if(mine.la!=null){$('#sosPos').textContent=where(mine);$('#sosCoord').textContent=`${mine.la.toFixed(5)}° N, ${mine.lo.toFixed(5)}° O · ${gpsOn?'GPS':'gesetzt'} ${ago(mine.t)}${mine.acc&&gpsOn?' · ±'+Math.round(mine.acc)+' m':''}`}
   $('#meVal').textContent=me.name;$('#shareSw').checked=share;$('#demoSw').checked=demo;
-  if(meet){$('#meetSlot').innerHTML=`<div class="meet">${ICO.flag}<span style="flex:1"><b>Treffpunkt: ${esc(meet.name)}</b><span>von ${esc(meet.by)} · ${ago(meet.t)}</span></span><button id="meetGo">Route</button><button id="meetDel" aria-label="Treffpunkt entfernen">✕</button></div>`;
+  if(meet){$('#meetSlot').innerHTML=`<div class="meet">${ICO.flag}<span style="flex:1"><b>Treffpunkt: ${esc(meet.name)}</b><span>von ${esc(meet.by)} · ${ago(meet.t)}</span></span><button id="meetGo">Route</button><button id="meetDel" aria-label="Treffpunkt entfernen">✕</button></div>${meetEtas()}`;
     $('#meetGo').onclick=()=>{const [x,y]=toXY(meet.la,meet.lo);if(mine.la!=null){$('#from').value=nearestPlace(...toXY(mine.la,mine.lo))}$('#to').value=nearestPlace(x,y);showTab('route');calc()};
     $('#meetDel').onclick=()=>setMeet(null)}else $('#meetSlot').innerHTML='';
   hutDist();drawToday()}
@@ -318,7 +319,7 @@ function drawToday(){const now=new Date();$('#dateLine').textContent=now.toLocal
   const hr=now.getHours();$('#hello').textContent=(hr<11?'Guten Morgen':hr<17?'Servus':'Guten Abend')+(me.name?', '+me.name:'')+'!';
   const st=dayStats((mine.tracks||{})[today()]||[]);$('#hKm').textContent=nf(st.m/1000,1)+' km';$('#hDn').textContent=nf(st.dn)+' m';$('#hRuns').textContent=st.runs;$('#hLifts').textContent=st.lifts;$('#hTop').textContent=st.top?nf(st.top)+' m':'–';
   const [up,dn]=sun(now,P.ZU.la,P.ZU.lo);$('#sunRange').textContent=hm(up)+' – '+hm(dn);const left=dn-now;$('#sunLeft').textContent=left>0&&now>up?`noch ${Math.floor(left/36e5)} h ${Math.round(left%36e5/6e4)} min Tageslicht`:now<up?'Sonnenaufgang heute '+hm(up):'Die Sonne ist untergegangen';
-  const others=visiblePeople().filter(p=>!p.self&&p.la!=null&&Date.now()-p.t<3*3600e3).length;$('#gCount').textContent=others+' am Berg';$('#gMeet').textContent=meet?'Treffpunkt: '+meet.name:'Kein Treffpunkt gesetzt';
+  const others=visiblePeople().filter(p=>!p.self&&p.la!=null&&Date.now()-p.t<3*3600e3).length;$('#gCount').textContent=others+' am Berg';{const fr=visiblePeople().filter(p=>!p.self&&p.la!=null&&Date.now()-p.t<3*3600e3).map(p=>[p,rel(p)]).filter(x=>x[1]).sort((a,b)=>a[1].d-b[1].d)[0];$('#gMeet').textContent=meet?'Treffpunkt: '+meet.name:fr?`Nächste: ${fr[0].name}, ${fmtD(fr[1].d)} ${fr[1].dir}`:'Kein Treffpunkt gesetzt'}drawLastLift();
   $('#hotelDist').textContent=mine.la!=null?fmtD(dist(toXY(mine.la,mine.lo),[HOTEL.x,HOTEL.y]))+' Luftlinie · Route':'Zürs 264 · Route berechnen';
   $('#welcome').innerHTML=me.name?'':`<div class="welcome"><span style="flex:1"><b>Willkommen in Zürs!</b><span>Name und Farbe wählen, dann sieht dich deine Gruppe auf der Karte.</span></span><button class="btn" id="goSetup">Los</button></div>`;
   const gs=$('#goSetup');if(gs)gs.onclick=()=>showTab('gruppe')}
@@ -329,7 +330,7 @@ let saving=false,again=false,lastPub=0,pubT=0;
 // Für die Gruppe: heutige Spur plus zwei Vortage, ausgedünnt
 function sharedTracks(){const out={};const ks=Object.keys(mine.tracks||{}).sort().slice(-3);for(const d of ks){let tr=mine.tracks[d];if(tr.length>300){const s=tr.length/300;tr=Array.from({length:300},(_,i)=>tr[Math.floor(i*s)]).concat([tr[tr.length-1]])}out[d]=tr.map(q=>[q[0],q[1],q[2]||0])}return out}
 async function saveMine(force){store.set('mine',mine);if(!db)return;
-  if(!force&&Date.now()-lastPub<15000){clearTimeout(pubT);pubT=setTimeout(()=>saveMine(true),15000-(Date.now()-lastPub));return}
+  {const iv=saver()?60000:15000;if(!force&&Date.now()-lastPub<iv){clearTimeout(pubT);pubT=setTimeout(()=>saveMine(true),iv-(Date.now()-lastPub));return}}
   if(saving){again=true;return}saving=true;lastPub=Date.now();
   try{await db.doc('crew/'+me.id).set({name:me.name||'Ohne Name',color:me.color,la:share?mine.la:null,lo:share?mine.lo:null,t:mine.t||0,share,tracks:share?(ART?(mine.tracks||{}):sharedTracks()):{}});if(ART)note('✓ Für die Gruppe sichtbar'+(share?'':' (Standort verborgen)'))}
   catch(e){note(e&&e.code=='invalid_argument'?'Nur Leserechte: Bitte Timo, dich als Mitwirkenden einzuladen.':'Senden fehlgeschlagen. Es wird beim nächsten Standort erneut versucht.')}
@@ -382,7 +383,7 @@ let gpsOn=false,watch=null;
 function startGps(){if(ART||!navigator.geolocation){toast('GPS geht nur in der installierten App.');return}
   if(!me.name){showTab('gruppe');showSetup();return}
   gpsOn=true;store.set('gps',true);$('#gpsSw').checked=true;$('#gpsSub').textContent='Suche GPS-Signal …';follow=true;
-  watch=navigator.geolocation.watchPosition(onPos,err=>{$('#gpsSub').textContent=err.code==1?'Kein Zugriff: in den Einstellungen Ortungsdienste für den Browser erlauben':'Kein GPS-Signal, versuche weiter …';if(err.code==1)stopGps(true)},{enableHighAccuracy:true,maximumAge:5000,timeout:30000})}
+  watch=navigator.geolocation.watchPosition(onPos,err=>{$('#gpsSub').textContent=err.code==1?'Kein Zugriff: in den Einstellungen Ortungsdienste für den Browser erlauben':'Kein GPS-Signal, versuche weiter …';if(err.code==1)stopGps(true)},{enableHighAccuracy:!saver(),maximumAge:saver()?30000:5000,timeout:30000})}
 function stopGps(keepMsg){gpsOn=false;store.set('gps',false);$('#gpsSw').checked=false;if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;if(!keepMsg)$('#gpsSub').textContent='Aus: Standort per Tipp auf die Karte';drawDyn()}
 function onPos(pos){const c=pos.coords;if(c.accuracy>250){$('#gpsSub').textContent='Ungenaues Signal (±'+Math.round(c.accuracy)+' m) …';return}
   const la=+c.latitude.toFixed(5),lo=+c.longitude.toFixed(5);const moved=mine.la==null?1e9:dist(toXY(mine.la,mine.lo),toXY(la,lo));
@@ -405,7 +406,7 @@ async function getJSON(u){const r=await fetch(u,{cache:'no-store'});if(!r.ok)thr
 async function loadLive(){if(ART)return;const L={t:Date.now(),lifts:{},slopes:{},cnt:null,wx:null,av:null,cams:null,snow:null};let ok=0;
   const jobs=[
    getJSON('https://winter.intermaps.com/skiarlberg/data?lang=de').then(j=>{let lo=0,lt=0,so=0,stt=0;const sl={};
-     for(const l of j.lifts||[]){const k=lnorm(l.popup&&l.popup.title);if(!k)continue;L.lifts[k]=l.status;if(OUR_LIFTS.has(k)){lt++;if(l.status=='open')lo++}}
+     L.hours={};for(const l of j.lifts||[]){const k=lnorm(l.popup&&l.popup.title);if(!k)continue;L.lifts[k]=l.status;{const to=l.popup&&l.popup.info&&l.popup.info['opening-hours-to'];if(/^\d{1,2}:\d\d$/.test(to||''))L.hours[k]=to}if(OUR_LIFTS.has(k)){lt++;if(l.status=='open')lo++}}
      for(const s of j.slopes||[]){const nr=String((s.popup&&s.popup.number)||s.number||'').trim();if(!nr)continue;sl[nr]=sl[nr]=='open'?'open':s.status}
      for(const nr in sl){L.slopes[nr]=sl[nr];if(OUR_REFS.has(nr)){stt++;if(sl[nr]=='open')so++}}L.cnt={lo,lt,so,stt};
      const P0=j.pois||{},cams=[];for(const g of ['2816','2809','2807'])for(const c of P0[g]||[]){const p=c.popup||{};let th='';try{th=decodeURIComponent(String(p.thumbnail||'').split('link=')[1]||'').split('&img_')[0]}catch(e){}
@@ -424,7 +425,7 @@ async function loadLive(){if(ART)return;const L={t:Date.now(),lifts:{},slopes:{}
    getJSON('https://api.open-meteo.com/v1/forecast?latitude=47.1706,47.1618&longitude=10.1632,10.1849&elevation=1720,2420&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,snow_depth&daily=weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,sunshine_duration,wind_gusts_10m_max&timezone=Europe%2FVienna&forecast_days=4').then(j=>{const [v,b]=Array.isArray(j)?j:[j,null];L.wx={v,b};ok++})];
   await Promise.allSettled(jobs);
   if(!ok){drawLive(true);return}
-  if(!L.cnt&&LIVE&&LIVE.cnt){L.lifts=LIVE.lifts;L.slopes=LIVE.slopes;L.cnt=LIVE.cnt;L.tl=LIVE.tl||LIVE.t}else L.tl=L.t;
+  if(!L.cnt&&LIVE&&LIVE.cnt){L.hours=LIVE.hours;L.lifts=LIVE.lifts;L.slopes=LIVE.slopes;L.cnt=LIVE.cnt;L.tl=LIVE.tl||LIVE.t}else L.tl=L.t;
   if(!L.av&&LIVE)L.av=LIVE.av;if(!L.wx&&LIVE)L.wx=LIVE.wx;if(!L.cams&&LIVE)L.cams=LIVE.cams;if(!L.snow&&LIVE)L.snow=LIVE.snow;
   LIVE=L;store.set('live',LIVE);drawLive();drawFilters();drawPresets();drawAll();if(tab=='route'&&route.length)calc()}
 function elTxt(el){return el.lowerBound?'über '+(el.lowerBound=='treeline'?'der Waldgrenze':el.lowerBound+' m'):el.upperBound?'unter '+(el.upperBound=='treeline'?'der Waldgrenze':el.upperBound+' m'):'alle Höhen'}
@@ -520,6 +521,98 @@ function wire(){const num=v=>typeof v=='number'&&isFinite(v)?v:null;const timer=
   db.collection('crewchat').orderBy('t','desc').limit(40).onSnapshot(snap=>{chat=snap.docs.filter(d=>d.exists).map(d=>{const v=d.data()||{};return {by:String(v.by||'?').slice(0,20),color:/^#[0-9a-f]{6}$/i.test(v.color)?v.color:'#8e8e93',text:String(v.text||'').slice(0,200),t:num(v.t)||0,uid:String(v.uid||'')}}).sort((a,b)=>b.t-a.t).slice(0,60);drawChat()},()=>{})}
 async function connectGroup(){try{db=await mqttGroup(grp.k);wire();note('Verbinde mit der Gruppe …')}catch(e){db=null;note('Gruppe konnte nicht verbunden werden. Später erneut öffnen.')}}
 
+// ===== Benutzerfreundlichkeit: Kompass, letzter Lift, Treffpunkt-ETA, Rückblick, Handschuh- und Akku-Modus =====
+const DIRS=['N','NO','O','SO','S','SW','W','NW'];
+function bearing(a,b){const dx=b[0]-a[0],dy=b[1]-a[1];return (Math.atan2(dx,-dy)*180/Math.PI+360)%360}
+const arrow=deg=>`<svg class="dir" viewBox="0 0 24 24" style="transform:rotate(${Math.round(deg)}deg)"><path d="M12 3l6 16-6-4-6 4z" fill="currentColor"/></svg>`;
+function rel(p){if(mine.la==null||p.la==null)return null;const a=toXY(mine.la,mine.lo),b=toXY(p.la,p.lo);const d=dist(a,b),g=bearing(a,b);return {d,g,dir:DIRS[Math.round(g/45)%8]}}
+function etaMin(fromLL,toLL){const a=nearestPlace(...toXY(...fromLL)),b=nearestPlace(...toXY(...toLL));if(a==b)return 3;
+  const r=ENG.route(a,b,{blue:1,red:1,black:0,route:0},closedFn())||ENG.route(a,b,ALL,closedFn());if(!r)return null;return r.reduce((s,L)=>s+L.min,0)}
+function routeTo(p){const a=mine.la!=null?nearestPlace(...toXY(mine.la,mine.lo),k=>k!='HO'):'';const b=nearestPlace(...toXY(p.la,p.lo),k=>k!='HO');$('#from').value=a;$('#to').value=b;showTab('route');calc();if(!a)toast('Wähle oben, wo du gerade bist')}
+// Liftzeiten
+const DEF_CLOSE='16:30';
+function liftClose(w){const h=LIVE&&LIVE.hours&&LIVE.hours[lnorm(w.n||'')];return h||null}
+const hmToDate=s=>{const [h,m]=String(s).split(':').map(Number);const d=new Date();d.setHours(h,m||0,0,0);return d};
+function liftShut(w){const c=liftClose(w);return !!(c&&Date.now()>hmToDate(c).getTime())}
+function lastLift(){if(mine.la==null)return null;const a=nearestPlace(...toXY(mine.la,mine.lo),k=>k!='HO');if(a=='HO'||dist(toXY(mine.la,mine.lo),[HOTEL.x,HOTEL.y])<400)return {home:true};
+  const al={...allow};const r=ENG.route(a,'HO',al,closedFn())||ENG.route(a,'HO',ALL,closedFn());if(!r)return {none:true};
+  const legs=mergeLegs(r);let t=0,slack=Infinity,crit=null;for(const L of legs){if(L.t=='lift'){const w=WY[L.w[0]];const c=(w&&liftClose(w))||DEF_CLOSE;const s=(hmToDate(c)-Date.now())/6e4-t;if(s<slack){slack=s;crit={n:L.n||'Lift',c,est:!(w&&liftClose(w))}}}t+=L.min}
+  if(!crit)return {nolift:true,min:t};return {slack,crit,min:t,leave:new Date(Date.now()+Math.max(0,slack)*6e4)}}
+let warned=0;
+function drawLastLift(){const el=$('#lastLift');if(!el)return;const h=new Date().getHours();
+  if(mine.la==null){el.innerHTML=h>=12&&h<17?`<button class="ll" id="llPos"><b>Letzter Lift zurück nach Zürs</b><span>Standort einschalten, dann rechne ich, wann du spätestens losmusst.</span></button>`:'';const b=$('#llPos');if(b)b.onclick=()=>ART?startPick():startGps();return}
+  const r=lastLift();if(!r||r.home||h<10||h>=18){el.innerHTML='';return}
+  let cls='',txt='';if(r.none){cls='bad';txt='Kein Weg über Lifte gefunden. Notfalls mit dem Skibus.'}
+  else if(r.nolift){txt=`Du kommst ohne Lift zum Hotel, ca. ${fmtMin(r.min)}`}
+  else if(r.slack<0){cls='bad';txt=`${esc(r.crit.n)} ist schon zu (${r.crit.c}). Nimm den Skibus oder frag an der Talstation.`}
+  else{cls=r.slack<30?'bad':r.slack<75?'warn':'';txt=`Spätestens um <b>${hm(r.leave)}</b> losfahren. ${esc(r.crit.n)} schließt um ${r.crit.c}${r.crit.est?' (geschätzt)':''}. Weg zum Hotel ca. ${fmtMin(r.min)}`;
+    if(r.slack<30&&Date.now()-warned>20*6e4){warned=Date.now();toast('Jetzt Richtung Hotel aufbrechen!');try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}}
+  el.innerHTML=`<button class="ll ${cls}" id="llGo"><b>Letzter Lift zurück nach Zürs</b><span>${txt}</span><i>Route zum Hotel ›</i></button>`;$('#llGo').onclick=()=>$('#tHotel').click()}
+// Treffpunkt: Ankunftszeit pro Person
+function meetEtas(){if(!meet)return '';const ps=visiblePeople().filter(p=>p.la!=null&&Date.now()-p.t<3*3600e3);if(!ps.length)return '';
+  return `<div class="eta">${ps.map(p=>{const m=dist(toXY(p.la,p.lo),toXY(meet.la,meet.lo))<150?0:etaMin([p.la,p.lo],[meet.la,meet.lo]);
+    return `<div><i style="background:${esc(p.color)}">${esc((p.name||'?')[0].toUpperCase())}</i><span>${esc(p.self?'Du':p.name)}</span><b>${m==null?'–':m==0?'ist da':'ca. '+fmtMin(m)+' · '+hm(new Date(Date.now()+m*6e4))}</b></div>`}).join('')}</div>`}
+// Tagesrückblick als Bild
+async function recapImage(){const tr=(mine.tracks||{})[day]||[];const st=dayStats(tr);if(tr.length<2){toast('Für diesen Tag gibt es noch keine Spur.');return}
+  const W=1080,H=1350,MH=900,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src='relief.jpg'});
+  const P=tr.map(q=>toXY(q[0],q[1]));let x0=Math.min(...P.map(p=>p[0])),x1=Math.max(...P.map(p=>p[0])),y0=Math.min(...P.map(p=>p[1])),y1=Math.max(...P.map(p=>p[1]));
+  let w=Math.max(x1-x0,120)*1.35,h=Math.max(y1-y0,120)*1.35;if(h/w>MH/W)w=h*W/MH;else h=w*MH/W;const cx=(x0+x1)/2,cy=(y0+y1)/2;let sx=cx-w/2,sy=cy-h/2;
+  const kx=img.naturalWidth/D.W,ky=img.naturalHeight/D.H;g.fillStyle='#eef3fb';g.fillRect(0,0,W,H);g.drawImage(img,sx*kx,sy*ky,w*kx,h*ky,0,0,W,MH);
+  const X=p=>(p[0]-sx)/w*W,Y=p=>(p[1]-sy)/h*MH;
+  // Pisten dünn
+  g.lineCap=g.lineJoin='round';for(const wy of WY){if(wy.c=='free')continue;g.strokeStyle=wy.c=='lift'?'rgba(40,40,45,.7)':MCOL[wy.c];g.globalAlpha=.55;g.lineWidth=wy.c=='lift'?2:3;g.beginPath();wy.p.forEach((q,i)=>i?g.lineTo(X(q),Y(q)):g.moveTo(X(q),Y(q)));g.stroke()}
+  g.globalAlpha=1;g.strokeStyle='#fff';g.lineWidth=16;g.beginPath();P.forEach((q,i)=>i?g.lineTo(X(q),Y(q)):g.moveTo(X(q),Y(q)));g.stroke();g.strokeStyle=me.color;g.lineWidth=9;g.stroke();
+  const e=P[P.length-1];g.fillStyle=me.color;g.beginPath();g.arc(X(e),Y(e),18,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=6;g.stroke();
+  const grd=g.createLinearGradient(0,MH-160,0,MH);grd.addColorStop(0,'rgba(255,255,255,0)');grd.addColorStop(1,'#fff');g.fillStyle=grd;g.fillRect(0,MH-160,W,160);
+  g.fillStyle='#fff';g.fillRect(0,MH,W,H-MH);g.fillStyle='#000';g.font='italic 800 76px Georgia,serif';g.fillText('Mein Skitag',60,MH+50);
+  g.font='600 36px -apple-system,system-ui,sans-serif';g.fillStyle='#6e6e73';g.fillText(new Date(day+'T12:00').toLocaleDateString('de-AT',{weekday:'long',day:'numeric',month:'long'})+' · Lech Zürs am Arlberg',60,MH+105);
+  const S=[[nf(st.m/1000,1)+' km','bergab'],[nf(st.dn)+' m','Tiefenmeter'],[String(st.runs),'Abfahrten'],[st.top?nf(st.top)+' m':'–','höchster Punkt']];
+  S.forEach(([v,l],i)=>{const x=50+i*255;g.fillStyle='#000';g.font='800 54px -apple-system,system-ui,sans-serif';g.fillText(v,x,MH+260);g.fillStyle='#6e6e73';g.font='600 30px -apple-system,system-ui,sans-serif';g.fillText(l,x,MH+305)});
+  g.fillStyle='#0a6cff';g.font='700 30px -apple-system,system-ui,sans-serif';g.fillText((me.name?me.name+' · ':'')+'Zürs Ski-App',60,H-50);
+  const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.9));const file=new File([blob],'skitag-'+day+'.jpg',{type:'image/jpeg'});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Mein Skitag',text:`Mein Skitag in Zürs: ${nf(st.m/1000,1)} km, ${nf(st.dn)} Tiefenmeter, ${st.runs} Abfahrten`});return}}catch(e){if(e&&e.name=='AbortError')return}
+  const u=URL.createObjectURL(blob);const o=document.createElement('div');o.className='camv';o.innerHTML=`<div class="camb"><img src="${u}" alt="Tagesrückblick"><div class="camf"><b>Bild lange drücken zum Sichern</b><a href="${u}" download="skitag-${day}.jpg">Laden ›</a><button aria-label="Schließen">✕</button></div></div>`;o.onclick=ev=>{if(ev.target==o||ev.target.closest('button'))o.remove()};document.body.appendChild(o)}
+$('#recap').onclick=()=>{recapImage().catch(()=>toast('Bild konnte nicht erstellt werden.'))};
+// Handschuh-Modus
+let glove=store.get('glove',false);
+function applyGlove(){document.documentElement.classList.toggle('glove',glove);$('#gloveSw').checked=glove;$('#thumb').hidden=!glove;setTimeout(()=>{applyFrac(frac);clampVb();soon()},50)}
+$('#gloveSw').onchange=ev=>{glove=ev.target.checked;store.set('glove',glove);applyGlove()};
+$('#thPos').onclick=()=>{showTab('karte');$('#zme').click()};$('#thHotel').onclick=()=>$('#tHotel').click();$('#thGroup').onclick=()=>showTab('gruppe');$('#thSos').onclick=()=>showTab('notfall');
+applyGlove();
+// Akku sparen
+let saveMan=store.get('saver',false),batLow=false;
+const saver=()=>saveMan||batLow;
+function applySaver(){$('#saverSw').checked=saveMan;$('#saverSub').textContent=batLow&&!saveMan?'Automatisch an: Akku unter 30 %':saveMan?'An: GPS gröber, Position nur jede Minute senden':'Schaltet sich bei unter 30 % Akku selbst ein (Android)';
+  if(gpsOn&&watch!=null){navigator.geolocation.clearWatch(watch);watch=navigator.geolocation.watchPosition(onPos,()=>{},{enableHighAccuracy:!saver(),maximumAge:saver()?30000:5000,timeout:30000})}}
+$('#saverSw').onchange=ev=>{saveMan=ev.target.checked;store.set('saver',saveMan);applySaver()};
+if(navigator.getBattery)navigator.getBattery().then(b=>{const f=()=>{const was=batLow;batLow=b.level<.3&&!b.charging;if(was!=batLow){applySaver();if(batLow)toast('Akku unter 30 %: Akku-Sparmodus an')}};b.addEventListener('levelchange',f);b.addEventListener('chargingchange',f);f()}).catch(()=>{});
+applySaver();
+// Erster Start
+function onboarding(force){if(!force&&(store.get('onb',false)||me.name)){store.set('onb',true);return}
+  const o=document.createElement('div');o.className='onb';document.body.appendChild(o);let step=0,col=me.color;
+  const steps=ART?['name']:['name','gps','group'];
+  const done=()=>{store.set('onb',true);o.remove();drawToday();drawPeople();drawDyn()};
+  function show(){const s=steps[step],dots=`<div class="dots">${steps.map((_,i)=>`<i class="${i==step?'on':''}"></i>`).join('')}</div>`;
+    if(s=='name'){o.innerHTML=`<div class="ob"><img src="icon-192.png" alt="" class="obi"><h2>Servus in Zürs!</h2><p>Drei kurze Schritte, dann kann’s losgehen.</p>
+      <label class="obl">Wie heißt du?</label><input id="obName" class="namein" maxlength="20" placeholder="Vorname" value="${esc(me.name)}" autocomplete="given-name">
+      <label class="obl">Deine Farbe auf der Karte</label><div class="colors obc">${COLORS.map(c=>`<button data-c="${c}" aria-label="Farbe" aria-pressed="${c==col}" style="background:${c}"></button>`).join('')}</div>
+      <button class="btn" id="obNext">Weiter</button>${dots}</div>`;
+      o.querySelector('.obc').onclick=ev=>{const b=ev.target.closest('[data-c]');if(!b)return;col=b.dataset.c;o.querySelectorAll('.obc button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.c==col))};
+      $('#obName').onkeydown=ev=>{if(ev.key=='Enter')$('#obNext').click()};
+      $('#obNext').onclick=()=>{const n=$('#obName').value.trim().replace(/\s+/g,' ');if(!n){$('#obName').focus();return}me.name=n.slice(0,20);me.color=col;store.set('me',me);saveMine(true);step++;step<steps.length?show():done()}}
+    else if(s=='gps'){o.innerHTML=`<div class="ob"><div class="obbig">📍</div><h2>Standort erlauben</h2><p>Damit siehst du dich auf der Karte, deine Freunde sehen dich, und die App warnt dich vor dem letzten Lift. Dein Standort geht nur verschlüsselt an deine Gruppe.</p>
+      <button class="btn" id="obGps">Standort erlauben</button><button class="btn plainb" id="obSkip">Später</button>${dots}</div>`;
+      $('#obGps').onclick=()=>{startGps();step++;show()};$('#obSkip').onclick=()=>{step++;show()}}
+    else{const inG=!!grp;o.innerHTML=`<div class="ob"><div class="obbig">👋</div><h2>${inG?'Du bist in der Gruppe':'Deine Skigruppe'}</h2><p>${inG?'Du siehst jetzt, wo die anderen sind, und kannst im Chat schreiben.':'Gründe eine Gruppe und schick den Link per WhatsApp, oder füge einen Link ein, den du bekommen hast.'}</p>
+      ${inG?'<button class="btn" id="obDone">Los geht’s</button>':`<button class="btn" id="obNew">Neue Gruppe gründen</button><div class="join"><input id="obLink" placeholder="Einladungslink einfügen" aria-label="Einladungslink"><button id="obJoin">Beitreten</button></div><button class="btn plainb" id="obDone">Später</button>`}${dots}</div>`;
+      $('#obDone').onclick=done;const nb=$('#obNew');if(nb)nb.onclick=async()=>{await joinGroup(b64u.enc(crypto.getRandomValues(new Uint8Array(18))));done();showTab('gruppe')};
+      const jb=$('#obJoin');if(jb)jb.onclick=async()=>{const k=readInvite($('#obLink').value.trim());if(!k){toast('Das ist kein gültiger Einladungslink.');return}await joinGroup(k);done();showTab('gruppe')}}}
+  show()}
+$('#obAgain').onclick=()=>onboarding(true);
+setTimeout(()=>onboarding(false),400);
+setInterval(()=>{if(tab=='heute')drawLastLift()},60000);
+
 // Tabs
 function showTab(t){if(card&&t!=tab)closeCard();if(t=='notfall'&&tab!='notfall')lastTab=tab;const was=tab;tab=t;document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id=='p-'+t));document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.p==t));
   if(t=='gruppe'){if(!me.name)showSetup();else{$('#setup').hidden=true;$('#groupMain').hidden=false}drawPeople();drawChat();drawGroupCard()}
@@ -553,7 +646,7 @@ async function offlineState(){if(ART){$('#offSub').textContent='Offline geht nur
   const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   $('#installSub').textContent=standalone?'Installiert ✓':'iPhone: in Safari Teilen › Zum Home-Bildschirm. Android: Menü › App installieren.';
   if(!('serviceWorker' in navigator)){$('#offSub').textContent='Dieser Browser kann nichts offline speichern.';return}
-  try{await navigator.serviceWorker.ready;const c=await caches.open('zs-app-6');const ks=await c.keys();$('#offSub').textContent=ks.length>=6?'Gespeichert: funktioniert ohne Netz':'Wird gespeichert …';$('#offVal').textContent=ks.length>=6?'✓':''}catch(e){$('#offSub').textContent='Wird beim nächsten Start gespeichert.'}}
+  try{await navigator.serviceWorker.ready;const c=await caches.open('zs-app-7');const ks=await c.keys();$('#offSub').textContent=ks.length>=6?'Gespeichert: funktioniert ohne Netz':'Wird gespeichert …';$('#offVal').textContent=ks.length>=6?'✓':''}catch(e){$('#offSub').textContent='Wird beim nächsten Start gespeichert.'}}
 if(!ART&&'serviceWorker' in navigator&&location.protocol=='https:'){let had=!!navigator.serviceWorker.controller,rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl){rl=true;location.reload()}});
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});setTimeout(offlineState,2500)}).catch(()=>{})}
 
