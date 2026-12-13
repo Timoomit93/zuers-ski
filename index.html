@@ -85,6 +85,7 @@ button.item,a.item{cursor:pointer}button.item:active,a.item:active{background:va
 .hero .big{font-size:40px;font-weight:700;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
 .hero .row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}
 .hero .row b{display:block;font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap}.hero .row span{font-size:12px;opacity:.85}
+.acts button.wa{color:#25d366}.inst{background:var(--card);border-radius:14px;padding:12px 14px;margin-top:10px;display:flex;gap:12px;align-items:flex-start}.inst img{width:52px;height:52px;border-radius:12px;flex:none}.inst b{display:block;font-size:16px}.inst div>span{display:block;font-size:14px;color:var(--mute);margin-top:2px}.inst ol{margin:4px 0 0;padding-left:18px;font-size:14px;color:var(--mute)}.inst li{margin:2px 0}.inst .x{margin-left:auto;flex:none}.inst .btn{width:auto;margin:8px 0 0;padding:8px 16px}.inst .ios{display:inline-block;vertical-align:-3px;width:16px;height:16px;color:var(--tint)}
 .welcome{display:flex;gap:12px;align-items:center;background:var(--card);border-radius:14px;padding:12px 14px;margin-top:10px}.welcome b{display:block;font-size:16px}.welcome span span{display:block;font-size:13px;color:var(--mute);margin-top:2px}.welcome .btn{width:auto;margin:0;padding:8px 16px}
 .tile.hotel{grid-column:1/-1;display:flex;gap:12px;align-items:center}.tile.hotel .ico{width:38px;height:38px;border-radius:10px;background:var(--hotel);display:grid;place-items:center;flex:none}.tile.hotel .ico svg{width:22px;height:22px}.tile.hotel>span:last-child{flex:1;min-width:0}
 .back{border:0;background:none;color:var(--tint);font-size:17px;padding:4px 0;cursor:pointer;margin-top:6px}
@@ -188,6 +189,7 @@ details.more{margin-top:8px;font-size:14px;color:var(--mute)}details.more summar
         <div class="big" id="hKm">0,0 km</div>
         <div class="row"><div><b id="hDn">0 m</b><span>bergab</span></div><div><b id="hRuns">0</b><span>Abfahrten</span></div><div><b id="hLifts">0</b><span>Lifte</span></div><div><b id="hTop">–</b><span>höchster Punkt</span></div></div>
       </div>
+      <div id="install"></div>
       <div id="welcome"></div>
       <div class="tiles">
         <button class="tile hotel" id="tHotel"><span class="ico"></span><span><span class="lab">Zurück zum Hotel</span><b>Hotel Ulli</b><span class="s" id="hotelDist">Zürs 264 · Route berechnen</span></span></button>
@@ -279,6 +281,9 @@ details.more{margin-top:8px;font-size:14px;color:var(--mute)}details.more summar
 
     <section class="panel" id="p-mehr">
       <h1>Mehr</h1>
+      <p class="sec">App weitergeben</p>
+      <div class="acts"><button id="shWa" class="wa"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm0 18.2a8.2 8.2 0 01-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1112 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 01-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 00-.7.3 3 3 0 00-.9 2.2 5.2 5.2 0 001.1 2.7 11.8 11.8 0 004.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 001.8-1.2 2.2 2.2 0 00.1-1.3c0-.1-.2-.2-.5-.3z"/></svg>WhatsApp</button><button id="shAny"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6"/></svg>Teilen …</button></div>
+      <p class="foot" id="shFoot">Wer den Link öffnet, bekommt eine kurze Anleitung, wie die App als Symbol auf den Home-Bildschirm kommt.</p>
       <p class="sec">Hütten</p>
       <div class="list" id="huts"></div>
       <p class="sec">Offline</p>
@@ -293,7 +298,7 @@ details.more{margin-top:8px;font-size:14px;color:var(--mute)}details.more summar
         <button class="item" id="resetSize"><span class="txt" style="color:var(--tint)">Aufteilung Karte/Liste zurücksetzen</span></button>
         <button class="item" id="clearDay"><span class="txt" style="color:var(--red)">Heutige Spur löschen</span></button>
       </div>
-      <p class="sec">Quellen · App-Version 5</p>
+      <p class="sec">Quellen · App-Version 6</p>
       <p class="foot">Pisten und Lifte: OpenStreetMap-Mitwirkende (ODbL). Lift- und Pistenstatus: Ski Arlberg über Intermaps. Lawinenlage: Lawinenwarndienst Vorarlberg über EAWS/avalanche.report. Wetter: Open-Meteo. Gelände: AWS Terrain Tiles. Zeiten und Längen sind Schätzungen; am Berg gilt die offizielle Beschilderung.</p>
     </section>
 
@@ -326,8 +331,8 @@ details.more{margin-top:8px;font-size:14px;color:var(--mute)}details.more summar
   <button data-p="gruppe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c0-4 3-6 6-6s6 2 6 6M14 20c0-3 2-5 4-5s4 2 4 5"/></svg>Gruppe<span class="badge" id="badge"></span></button>
   <button data-p="mehr"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>Mehr</button>
 </nav>
-<script src="data.js?v=5"></script>
-<script src="engine.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="data.js?v=6"></script>
+<script src="engine.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

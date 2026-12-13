@@ -530,11 +530,30 @@ $('#nav').onclick=ev=>{const b=ev.target.closest('[data-p]');if(b)showTab(b.data
 // Offline und Installation
 function offlineUI(){const off=!navigator.onLine;$('#offl').classList.toggle('on',off);$('#offl').textContent=off?'Offline'+(LIVE?' · Live-Stand '+hm(new Date(LIVE.t)):''):''}
 addEventListener('online',()=>{offlineUI();loadLive()});addEventListener('offline',offlineUI);
+// App weitergeben und installieren
+const shareUrl=()=>typeof grp!='undefined'&&grp&&grp.k&&typeof inviteUrl=='function'?inviteUrl():APP_URL;
+const shareText=()=>`Unsere Ski-App für Zürs und Lech: Pistenkarte, Routen, Live-Lifte, Webcams${shareUrl()!=APP_URL?' und unsere Gruppe':''}. Link öffnen und als App aufs Handy speichern:`;
+$('#shWa').onclick=()=>{const u='https://wa.me/?text='+encodeURIComponent(shareText()+' '+shareUrl());if(!window.open(u,'_blank'))location.href=u};
+$('#shAny').onclick=async()=>{try{if(navigator.share){await navigator.share({title:'Zürs Ski-App',text:shareText(),url:shareUrl()});return}}catch(e){if(e&&e.name=='AbortError')return}
+  try{await navigator.clipboard.writeText(shareText()+' '+shareUrl());toast('Link kopiert')}catch(e){toast(shareUrl())}};
+let instEv=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;drawInstall()});addEventListener('appinstalled',()=>{instEv=null;store.set('instX',true);drawInstall()});
+function drawInstall(){const el=$('#install');if(!el)return;const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),android=/Android/.test(ua);
+  const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+  if(ART||standalone||store.get('instX',false)||!(ios||android||instEv)){el.innerHTML='';return}
+  const inApp=/FBAN|FBAV|Instagram|WhatsApp|Line\//.test(ua),safari=ios&&/Safari/.test(ua)&&!/CriOS|FxiOS|EdgiOS/.test(ua);
+  const shareIco='<svg class="ios" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6"/></svg>';
+  let body;if(instEv)body=`<span>Ein Tipp, dann liegt die App als Symbol auf deinem Startbildschirm.</span><button class="btn" id="instGo">Installieren</button>`;
+  else if(ios&&(inApp||!safari&&!/CriOS/.test(ua)))body=`<ol><li>Oben rechts auf <b style="display:inline;font-size:inherit">…</b> bzw. „In Safari öffnen“ tippen</li><li>In Safari unten auf ${shareIco} Teilen</li><li>„Zum Home-Bildschirm“ wählen</li></ol>`;
+  else if(ios)body=`<ol><li>Unten (oder oben) auf ${shareIco} Teilen tippen</li><li>Nach unten scrollen: „Zum Home-Bildschirm“</li><li>Oben rechts „Hinzufügen“</li></ol>`;
+  else body=`<ol><li>Oben rechts auf ⋮ tippen</li><li>„App installieren“ oder „Zum Startbildschirm hinzufügen“</li></ol>`;
+  el.innerHTML=`<div class="inst"><img src="icon-192.png" alt=""><div style="flex:1"><b>Als App aufs Handy</b>${body}</div><button class="x" id="instX" aria-label="Ausblenden">✕</button></div>`;
+  $('#instX').onclick=()=>{store.set('instX',true);drawInstall()};const g=$('#instGo');if(g)g.onclick=async()=>{instEv.prompt();try{await instEv.userChoice}catch(e){}instEv=null;drawInstall()}}
+drawInstall();
 async function offlineState(){if(ART){$('#offSub').textContent='Offline geht nur in der installierten App.';$('#installSub').innerHTML=`<a href="${APP_URL}">App im Browser öffnen</a>, dann auf dem iPhone in Safari: Teilen › Zum Home-Bildschirm.`;return}
   const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   $('#installSub').textContent=standalone?'Installiert ✓':'iPhone: in Safari Teilen › Zum Home-Bildschirm. Android: Menü › App installieren.';
   if(!('serviceWorker' in navigator)){$('#offSub').textContent='Dieser Browser kann nichts offline speichern.';return}
-  try{await navigator.serviceWorker.ready;const c=await caches.open('zs-app-5');const ks=await c.keys();$('#offSub').textContent=ks.length>=6?'Gespeichert: funktioniert ohne Netz':'Wird gespeichert …';$('#offVal').textContent=ks.length>=6?'✓':''}catch(e){$('#offSub').textContent='Wird beim nächsten Start gespeichert.'}}
+  try{await navigator.serviceWorker.ready;const c=await caches.open('zs-app-6');const ks=await c.keys();$('#offSub').textContent=ks.length>=6?'Gespeichert: funktioniert ohne Netz':'Wird gespeichert …';$('#offVal').textContent=ks.length>=6?'✓':''}catch(e){$('#offSub').textContent='Wird beim nächsten Start gespeichert.'}}
 if(!ART&&'serviceWorker' in navigator&&location.protocol=='https:'){let had=!!navigator.serviceWorker.controller,rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl){rl=true;location.reload()}});
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});setTimeout(offlineState,2500)}).catch(()=>{})}
 
