@@ -297,7 +297,7 @@ function demoPeople(){return DEMO.map((d,j)=>{const r=presetRoutes[d.r]||presetR
   return {id:'demo-'+d.name,name:d.name,color:d.color,la,lo,t:Date.now()-60000*(1+j*4),demo:true,tracks:{[today()]:tr.filter((_,i)=>i%4==0||i==tr.length-1).map(p=>toLL(p[0],p[1]))}}}).filter(Boolean)}
 function visiblePeople(){let ps=people.filter(p=>p.id!=me.id&&p.share);ps.unshift({...mine,id:me.id,name:me.name||'Ich',color:me.color,self:true});if(demo)ps=ps.concat(demoPeople());return ps}
 function nearWay(x,y){let best=null,bd=60;for(const w of WY){if(w.c=='free')continue;for(const q of w.p){const d=dist(q,[x,y]);if(d<bd){bd=d;best=w}}}return best}
-function where(p){if(p.la==null)return 'Noch kein Standort';const [x,y]=toXY(p.la,p.lo);const id=nearestPlace(x,y);const d=dist([x,y],[P[id].x,P[id].y]);
+function where(p){if(p.la==null)return 'Noch kein Standort';const [x,y]=toXY(p.la,p.lo);const id=nearestPlace(x,y,k=>k!='HO');const d=dist([x,y],[P[id].x,P[id].y]);
   if(d<200)return 'bei '+P[id].n+' · '+nf(elev(x,y))+' m';const w=nearWay(x,y);return (w?(w.c=='lift'?'im ':'auf ')+label(w)+' · ':'')+'nahe '+P[id].n+' · '+nf(elev(x,y))+' m'}
 function ago(t){if(!t)return '';const m=Math.round((Date.now()-t)/60000);return m<1?'gerade eben':m<60?`vor ${m} Min.`:m<1440?`vor ${Math.round(m/60)} Std.`:'vor über einem Tag'}
 let shown=[];const note=t=>{$('#syncNote').textContent=t};
