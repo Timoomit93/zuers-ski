@@ -401,12 +401,19 @@ const AVP={new_snow:'Neuschnee',wind_slab:'Triebschnee',persistent_weak_layers:'
 const ASP={N:'N',NE:'NO',E:'O',SE:'SO',S:'S',SW:'SW',W:'W',NW:'NW'};
 const OUR_LIFTS=new Set(WY.filter(w=>w.c=='lift').map(w=>lnorm(w.n)));const OUR_REFS=new Set(WY.filter(w=>w.r&&w.c!='lift').map(w=>w.r));
 async function getJSON(u){const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()}
-async function loadLive(){if(ART)return;const L={t:Date.now(),lifts:{},slopes:{},cnt:null,wx:null,av:null};let ok=0;
+async function loadLive(){if(ART)return;const L={t:Date.now(),lifts:{},slopes:{},cnt:null,wx:null,av:null,cams:null,snow:null};let ok=0;
   const jobs=[
    getJSON('https://winter.intermaps.com/skiarlberg/data?lang=de').then(j=>{let lo=0,lt=0,so=0,stt=0;const sl={};
      for(const l of j.lifts||[]){const k=lnorm(l.popup&&l.popup.title);if(!k)continue;L.lifts[k]=l.status;if(OUR_LIFTS.has(k)){lt++;if(l.status=='open')lo++}}
      for(const s of j.slopes||[]){const nr=String((s.popup&&s.popup.number)||s.number||'').trim();if(!nr)continue;sl[nr]=sl[nr]=='open'?'open':s.status}
-     for(const nr in sl){L.slopes[nr]=sl[nr];if(OUR_REFS.has(nr)){stt++;if(sl[nr]=='open')so++}}L.cnt={lo,lt,so,stt};ok++}),
+     for(const nr in sl){L.slopes[nr]=sl[nr];if(OUR_REFS.has(nr)){stt++;if(sl[nr]=='open')so++}}L.cnt={lo,lt,so,stt};
+     const P0=j.pois||{},cams=[];for(const g of ['2816','2809','2807'])for(const c of P0[g]||[]){const p=c.popup||{};let th='';try{th=decodeURIComponent(String(p.thumbnail||'').split('link=')[1]||'').split('&img_')[0]}catch(e){}
+       let img=/wtvpict|panodata|foto-webcam/.test(th)?th:(p.info&&p.info.img)||th;if(!img||!/^https:/.test(img))continue;img=img.replace(/\/current\/1200\.jpg$/,'/current/720.jpg');
+       const link=/^https:/.test(p.desc||'')?p.desc.replace(/current\/\d+\.jpg$/,''):img;cams.push({n:String(p.title||'Webcam'),img,link})}
+     const ORD=['Zürs','Lech','Stuben','St. Anton'];const rk=n=>{const i=ORD.findIndex(o=>n.includes(o));return i<0?9:i};cams.sort((a,b)=>rk(a.n)-rk(b.n));if(cams.length)L.cams=cams;ok++}),
+   getJSON('https://static.avalanche.report/weather_stations/stations.geojson').then(j=>{const want=['Ulmerhütte','Gampberg Schneestation','Kapall Schneestation','Rendl Riffel 1','Äußere Rendlalpe'];
+     const st=(j.features||[]).filter(f=>want.includes(f.properties.name)&&f.properties.HS!=null).map(f=>({n:f.properties.name.replace(' Schneestation','').replace(' 1',''),h:Math.round(f.geometry.coordinates[2]||0),hs:Math.round(f.properties.HS),n24:f.properties.N24!=null?Math.round(f.properties.N24):null,d:f.properties.date}));
+     st.sort((a,b)=>b.h-a.h);if(st.length){L.snow=st;ok++}}),
    (async()=>{const d0=new Date(),d1=new Date(Date.now()+864e5);for(const d of [d1,d0]){try{const j=await getJSON(`https://static.avalanche.report/eaws_bulletins/${ymd(d)}/${ymd(d)}-AT-08.json`);
        const b=(j.bulletins||[]).find(b=>(b.regions||[]).some(r=>r.regionID=='AT-08-03-02'));if(!b)continue;const vt=b.validTime||{};if(new Date(vt.startTime)>new Date())continue;
        const rat=(b.dangerRatings||[]).map(r=>({v:AVL[r.mainValue]||0,el:r.elevation||{},p:r.validTimePeriod}));const mx=Math.max(0,...rat.map(r=>r.v));
@@ -416,12 +423,12 @@ async function loadLive(){if(ART)return;const L={t:Date.now(),lifts:{},slopes:{}
   await Promise.allSettled(jobs);
   if(!ok){drawLive(true);return}
   if(!L.cnt&&LIVE&&LIVE.cnt){L.lifts=LIVE.lifts;L.slopes=LIVE.slopes;L.cnt=LIVE.cnt;L.tl=LIVE.tl||LIVE.t}else L.tl=L.t;
-  if(!L.av&&LIVE)L.av=LIVE.av;if(!L.wx&&LIVE)L.wx=LIVE.wx;
+  if(!L.av&&LIVE)L.av=LIVE.av;if(!L.wx&&LIVE)L.wx=LIVE.wx;if(!L.cams&&LIVE)L.cams=LIVE.cams;if(!L.snow&&LIVE)L.snow=LIVE.snow;
   LIVE=L;store.set('live',LIVE);drawLive();drawFilters();drawPresets();drawAll();if(tab=='route'&&route.length)calc()}
 function elTxt(el){return el.lowerBound?'über '+(el.lowerBound=='treeline'?'der Waldgrenze':el.lowerBound+' m'):el.upperBound?'unter '+(el.upperBound=='treeline'?'der Waldgrenze':el.upperBound+' m'):'alle Höhen'}
 function drawLive(failed){const el=$('#live');
   if(ART){el.innerHTML=`<a class="lv" href="${APP_URL}" style="display:block"><h3>Live-Infos</h3><div style="margin-top:4px">Geöffnete Lifte und Pisten, Lawinenwarnstufe und Wetter gibt es live in der installierbaren App.</div><div style="color:var(--tint);font-weight:600;margin-top:6px">App öffnen ›</div></a>
-    <div class="list"><a class="item chev" href="https://www.skiarlberg.at"><span class="txt">Lifte und Pisten<span class="sub">Ski Arlberg</span></span></a><a class="item chev" href="https://lawinen-warnung.eu"><span class="txt">Lawinenwarnstufe<span class="sub">Lawinenwarndienst Vorarlberg</span></span></a><a class="item chev" href="https://www.bergfex.at/zuers/schneebericht/"><span class="txt">Schnee und Wetter<span class="sub">Schneebericht Zürs</span></span></a></div>`;
+    <div class="list"><a class="item chev" href="https://www.skiarlberg.at"><span class="txt">Lifte und Pisten<span class="sub">Ski Arlberg</span></span></a><a class="item chev" href="https://lawinen-warnung.eu"><span class="txt">Lawinenwarnstufe<span class="sub">Lawinenwarndienst Vorarlberg</span></span></a><a class="item chev" href="https://www.bergfex.at/zuers/schneebericht/"><span class="txt">Schnee und Wetter<span class="sub">Schneebericht Zürs</span></span></a><a class="item chev" href="https://www.skiarlberg.at/de/webcams"><span class="txt">Webcams<span class="sub">Zürs, Lech, St. Anton, Stuben</span></span></a></div>`;
     $('#liveFoot').textContent='Seiten in Claude dürfen keine Daten von außen laden.';$('#liveRe').hidden=true;return}
   if(!LIVE){el.innerHTML=`<div class="lv">${failed?'Keine Verbindung. Live-Daten kommen, sobald du wieder Netz hast.':'Lade Live-Daten …'}</div>`;return}
   let s='';const L=LIVE;
@@ -432,11 +439,23 @@ function drawLive(failed){const el=$('#live');
     ${a.txt?`<details class="more"><summary>Bericht (englisch)</summary><p>${esc(a.txt)}</p></details>`:''}</div>`}
   if(L.wx&&L.wx.v&&L.wx.v.current){const v=L.wx.v,b=L.wx.b,cu=v.current,d=v.daily;
     s+=`<div class="lv"><h3>Wetter Zürs<span>${ago(L.t)}</span></h3><div class="bigv">${nf(cu.temperature_2m)}°<small>${WXT[cu.weather_code]||''} · Wind ${Math.round(cu.wind_speed_10m)} km/h${b&&b.current?` · Trittkopf ${nf(b.current.temperature_2m)}°, Böen ${Math.round(b.current.wind_gusts_10m)} km/h`:''}</small></div>
-    ${cu.snow_depth!=null?`<div class="sub" style="color:var(--mute)">Schneehöhe im Modell ${Math.round(cu.snow_depth*100)} cm</div>`:''}
     <div class="days">${d.time.map((t,i)=>`<div>${i?new Date(t+'T12:00').toLocaleDateString('de',{weekday:'short'}):'Heute'}<b>${Math.round(d.temperature_2m_max[i])}° / ${Math.round(d.temperature_2m_min[i])}°</b>${d.snowfall_sum[i]>=.5?Math.round(d.snowfall_sum[i])+' cm Neuschnee':Math.round((d.sunshine_duration[i]||0)/3600)+' h Sonne'}</div>`).join('')}</div></div>`}
+  {const v=L.wx&&L.wx.v,b=L.wx&&L.wx.b,mz=v&&v.current&&v.current.snow_depth,mt=b&&b.current&&b.current.snow_depth;
+   if(L.snow||mz!=null){const rows=[];if(mt!=null)rows.push({n:'Trittkopf',h:2420,hs:Math.round(mt*100),m:1});if(mz!=null)rows.push({n:'Zürs',h:1720,hs:Math.round(mz*100),m:1});
+     const top=Math.max(1,...rows.map(r=>r.hs),...(L.snow||[]).map(r=>r.hs));
+     const row=r=>`<div class="snr"><span>${esc(r.n)} <small>${nf(r.h)} m${r.m?' Modell':''}</small></span><i><b style="width:${Math.min(100,r.hs/top*100)}%"></b></i><strong>${r.hs} cm${r.n24>0?` <small>+${r.n24}</small>`:''}</strong></div>`;
+     s+=`<div class="lv"><h3>Schneehöhe am Arlberg<span>${L.snow&&L.snow[0]?'Messung '+new Date(L.snow[0].d).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'}):''}</span></h3>
+     <div class="bigv">${mt!=null?Math.round(mt*100):(L.snow?L.snow[0].hs:'–')} cm<small>am Berg${mz!=null?' · '+Math.round(mz*100)+' cm im Ort':''}</small></div>
+     <div class="snow">${rows.map(row).join('')}${(L.snow||[]).map(row).join('')}</div>
+     <div class="sub" style="color:var(--mute);font-size:13px;margin-top:6px">Gemessen an Stationen des Lawinenwarndienstes Tirol rund um St. Anton (+ = Neuschnee 24 h). Zürs und Trittkopf aus dem Wettermodell.</div></div>`}}
+  if(L.cams&&L.cams.length){const bust=Math.floor(Date.now()/6e5);s+=`<div class="lv"><h3>Webcams<span>${L.cams.length} Kameras</span></h3><div class="cams">${L.cams.map((c,i)=>`<button data-cam="${i}"><img loading="lazy" alt="" src="${esc(c.img+(c.img.includes('?')?'&':'?')+'_='+bust)}" onerror="this.parentNode.classList.add('err')"><span>${esc(c.n)}</span></button>`).join('')}</div></div>`}
   el.innerHTML=s||'<div class="lv">Keine Live-Daten.</div>';
-  $('#liveFoot').textContent=(navigator.onLine?'':'Offline: letzter Stand. ')+'Quellen: Ski Arlberg, Lawinenwarndienst Vorarlberg, Open-Meteo.';
+  el.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>openCam(+b.dataset.cam));
+  $('#liveFoot').textContent=(navigator.onLine?'':'Offline: letzter Stand, Webcams brauchen Netz. ')+'Quellen: Ski Arlberg, Lawinenwarndienste Vorarlberg und Tirol, Open-Meteo, feratel, Panomax, foto-webcam.eu.';
   const lb=$('#lvLifts');if(lb)lb.onclick=()=>{showTab('karte')}}
+function openCam(i){const c=LIVE.cams[i];if(!c)return;const o=document.createElement('div');o.className='camv';const src=c.img.replace('/current/720.jpg','/current/1200.jpg')+(c.img.includes('?')?'&':'?')+'_='+Date.now();
+  o.innerHTML=`<div class="camb"><img alt="${esc(c.n)}" src="${esc(src)}"><div class="camf"><b>${esc(c.n)}</b><a href="${esc(c.link)}" target="_blank" rel="noopener">Live-Seite ›</a><button aria-label="Schließen">✕</button></div></div>`;
+  o.onclick=ev=>{if(ev.target==o||ev.target.closest('button'))o.remove()};document.body.appendChild(o)}
 $('#liveRe').onclick=()=>{$('#live').style.opacity=.5;loadLive().finally(()=>$('#live').style.opacity=1)};
 
 // ===== Gruppe ohne Konto: Einladungslink, Ende-zu-Ende verschlüsselt (installierte App) =====
