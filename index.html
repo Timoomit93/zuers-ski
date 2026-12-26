@@ -10,6 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Zürs Ski">
+<link rel="preload" as="image" href="relief.webp" type="image/webp">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -20,7 +21,7 @@
    COLOUR and TYPE: iOS-Systemfarben, Pistenfarben als einzige Akzente, Notfall-Rot; San Francisco über -apple-system
    LAYOUT: Karte oben + Sheet unten am Handy, Liste links ab 900px; Tab-Leiste mit Blur; SOS immer auf der Karte */
 :root{color-scheme:light dark;
---bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--card2:light-dark(#eeeef3,#2c2c2e);--ink:light-dark(#000,#fff);--mute:light-dark(#86868b,#8d8d93);
+--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--card2:light-dark(#eeeef3,#2c2c2e);--ink:light-dark(#000,#fff);--mute:light-dark(#66666c,#a1a1a8);
 --sep:light-dark(rgba(60,60,67,.18),rgba(84,84,88,.6));--tint:light-dark(#007aff,#0a84ff);--bar:light-dark(rgba(249,249,249,.86),rgba(28,28,30,.86));
 --blue:#0a6cff;--red:#ff3b30;--black:#1c1c1e;--route:#ff9500;--lift:#3a3a3c;--green:light-dark(#34c759,#30d158);--hut:#a2652d;--hotel:#5e5ce6;
 --tab:calc(56px + env(safe-area-inset-bottom));--sheet:40dvh;--side:400px}
@@ -30,14 +31,23 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
 button,select,input{font:inherit;color:inherit}
 .map{position:fixed;left:0;right:0;top:0;height:calc(100dvh - var(--sheet) - var(--tab) + 14px);background:light-dark(#e4e8e1,#25292b);touch-action:none;overflow:hidden;transition:height .3s cubic-bezier(.3,.9,.3,1)}
-#map{width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]) #map .relief{filter:invert(.9) hue-rotate(180deg) brightness(.85) contrast(.9)}}
-:root[data-theme=dark] #map .relief{filter:invert(.9) hue-rotate(180deg) brightness(.85) contrast(.9)}
+#relief,#map{position:absolute;left:0;top:0;display:block;pointer-events:none;transform-origin:0 0;will-change:transform}
+.map{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;contain:strict}
+#mk{position:absolute;inset:0}
+.pm{position:absolute;left:-22px;top:-22px;width:44px;height:44px;border:0;background:none;padding:0;cursor:pointer;will-change:transform;touch-action:none;--c:#8e8e93}
+.pm b{position:absolute;left:8px;top:8px;width:28px;height:28px;border-radius:50%;background:var(--c);border:2.5px solid #fff;color:#fff;font-size:13px;line-height:23px;text-align:center;box-shadow:0 1px 5px rgba(0,0,0,.4)}
+.pm span{position:absolute;top:38px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;font-weight:700;line-height:1;color:#fff;background:rgba(20,20,22,.78);border-radius:999px;padding:4px 8px}
+.pm.old b{opacity:.6}.pm.old span{opacity:.8;font-weight:500}
+.pm .pls{position:absolute;inset:8px;border-radius:50%;background:var(--c);animation:pulse 2.2s ease-out infinite}
+.pm .hd{position:absolute;inset:0}.pm .hd::before{content:"";position:absolute;left:50%;top:-3px;margin-left:-7px;border:7px solid transparent;border-top:0;border-bottom:11px solid var(--c);filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}
+#meetFlag{position:absolute;left:0;top:0;pointer-events:none}#meetFlag svg{position:absolute;left:-3px;top:-34px;width:26px;height:36px}#meetFlag[hidden]{display:none}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) #relief{filter:invert(.9) hue-rotate(180deg) brightness(.85) contrast(.9)}}
+:root[data-theme=dark] #relief{filter:invert(.9) hue-rotate(180deg) brightness(.85) contrast(.9)}
 .glass{background:var(--bar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
 .ctl{position:absolute;right:12px;top:max(12px,env(safe-area-inset-top));display:flex;flex-direction:column;gap:10px}
 .ctlg{display:flex;flex-direction:column;border-radius:12px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.14)}
 .ctlg button{width:44px;height:44px;border:0;background:none;color:var(--tint);border-bottom:.5px solid var(--sep);cursor:pointer;display:grid;place-items:center;font-size:22px}
-.ctlg button:last-child{border:0}.map.tiny .ctlg,.map.tiny .scale{display:none}.ctlg svg{width:20px;height:20px}
+.ctlg button:last-child{border:0}.map.tiny #zin,.map.tiny #zout,.map.tiny .scale{display:none}.map.tiny .ctl{gap:6px}.ctlg svg{width:20px;height:20px}
 .sosb{width:44px;height:44px;border-radius:50%;border:0;background:var(--red);color:#fff;font-weight:800;font-size:12px;letter-spacing:.02em;cursor:pointer;box-shadow:0 2px 10px rgba(255,59,48,.45)}
 .scale{position:absolute;left:12px;bottom:24px;font-size:11px;font-weight:600;color:#333;text-shadow:0 0 3px #fff}
 .scale i{display:block;height:5px;border:1.5px solid #333;border-top:0;margin-top:2px}
@@ -80,15 +90,23 @@ button.item,a.item{cursor:pointer}button.item:active,a.item:active{background:va
 .stats div{background:var(--card);border-radius:12px;padding:10px 12px}
 .stats b{font-size:21px;font-weight:700;letter-spacing:-.02em;display:block;font-variant-numeric:tabular-nums;white-space:nowrap}
 .stats span{font-size:13px;color:var(--mute)}
-.hero{background:linear-gradient(160deg,#0a84ff,#0040dd);color:#fff;border-radius:16px;padding:16px;margin-top:12px}
+.hero{background:linear-gradient(160deg,#0a6fe0,#0040c8);color:#fff;border-radius:16px;padding:14px 16px;margin-top:10px}.hero.zero{display:none}
 .hero .lab{font-size:13px;font-weight:600;opacity:.85}
-.hero .big{font-size:40px;font-weight:700;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
+.hero .big{font-size:32px;font-weight:700;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
 .hero .row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}
 .hero .row b{display:block;font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap}.hero .row span{font-size:12px;opacity:.85}
 .acts button.wa{color:#25d366}.inst{background:var(--card);border-radius:14px;padding:12px 14px;margin-top:10px;display:flex;gap:12px;align-items:flex-start}.inst img{width:52px;height:52px;border-radius:12px;flex:none}.inst b{display:block;font-size:16px}.inst div>span{display:block;font-size:14px;color:var(--mute);margin-top:2px}.inst ol{margin:4px 0 0;padding-left:18px;font-size:14px;color:var(--mute)}.inst li{margin:2px 0}.inst .x{margin-left:auto;flex:none}.inst .btn{width:auto;margin:8px 0 0;padding:8px 16px}.inst .ios{display:inline-block;vertical-align:-3px;width:16px;height:16px;color:var(--tint)}
-.pp{padding:0;gap:0}.ppm{flex:1;min-width:0;display:flex;align-items:center;gap:12px;border:0;background:none;color:inherit;text-align:left;font:inherit;padding:8px 8px 8px 16px;cursor:pointer;min-height:56px}.ppm .txt{flex:1;min-width:0}
+.av{border-radius:50%;width:36px;height:36px;font-size:16px}.av.dim{opacity:.5}
+.stl{color:light-dark(#1f8a3b,#30d158);font-weight:600}.sto{color:var(--mute)}
+.item.who .txt,.item.shr .txt{padding:9px 0}.item.who .txt .sub+.sub{font-size:13px}.item.who.s-old .txt,.item.who.s-off .txt{opacity:.75}
+.item.shr{background:light-dark(#f7f9ff,#1b2230)}.item.shr.on{background:light-dark(#e9f9ee,#10291a)}.item.shr.bad{background:light-dark(#ffeceb,#3a1512)}.item.shr.wait{background:light-dark(#fff6e5,#33270c)}
+.item.shr .txt{font-weight:600}.item.shr .sub{font-weight:400}
+.mini{border:0;border-radius:999px;background:var(--tint);color:#fff;font-size:15px;font-weight:600;min-height:44px;padding:0 16px;cursor:pointer;flex:none}
+.item.shr.on .mini,.item.shr.wait .mini{background:var(--card);color:var(--red);box-shadow:inset 0 0 0 1px var(--sep)}
+details.box{background:var(--card);border-radius:12px;margin-top:10px;overflow:hidden}details.box>summary{list-style:none;cursor:pointer;min-height:50px;padding:0 16px;display:flex;align-items:center;gap:10px}details.box>summary::-webkit-details-marker{display:none}
+details.box>summary::after{content:"›";margin-left:auto;color:var(--mute);font-size:24px;line-height:1;transition:transform .2s}details.box[open]>summary::after{transform:rotate(90deg)}
+details.box>div{border-top:.5px solid var(--sep)}details.box .list{border-radius:0}.boxin{padding:10px 12px 14px}.boxin .stats div{background:var(--card2)}
 .ppd{display:flex;flex-direction:column;align-items:center;min-width:54px;color:var(--tint)}.ppd b{font-size:14px;color:var(--ink);white-space:nowrap}.ppd small{font-size:11px;color:var(--mute)}.dir{width:22px;height:22px}
-.ppr{border:0;background:var(--card2);color:var(--tint);border-radius:10px;margin-right:12px;padding:6px 8px;font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;cursor:pointer}.ppr svg{width:20px;height:20px}
 .ll{display:block;width:100%;text-align:left;border:0;border-radius:14px;padding:12px 14px;margin-top:10px;background:light-dark(#e8f1ff,#0b2547);color:inherit;font:inherit;cursor:pointer}.ll b{display:block;font-size:13px;color:var(--tint)}.ll span{display:block;font-size:16px;margin-top:2px}.ll i{display:block;font-style:normal;font-size:14px;color:var(--tint);font-weight:600;margin-top:6px}
 .ll.warn{background:light-dark(#fff4e0,#3a2700)}.ll.warn b{color:#c26a00}.ll.bad{background:light-dark(#ffe9e8,#3d0d0b)}.ll.bad b,.ll.bad i{color:var(--red)}
 .eta{background:var(--card);border-radius:12px;margin-top:6px;padding:4px 12px}.eta div{display:flex;align-items:center;gap:10px;min-height:36px;font-size:15px}.eta i{width:24px;height:24px;border-radius:50%;color:#fff;font-style:normal;font-weight:700;font-size:12px;display:grid;place-items:center}.eta span{flex:1}.eta b{font-weight:600;font-variant-numeric:tabular-nums}
@@ -138,10 +156,11 @@ input[type=text]{font-size:17px}
 a{color:var(--tint);text-decoration:none}
 :focus-visible{outline:3px solid var(--tint);outline-offset:2px}
 nav{position:fixed;left:0;right:0;bottom:0;height:var(--tab);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:.5px solid var(--sep);padding-bottom:env(safe-area-inset-bottom);z-index:5}
-nav button{border:0;background:none;font-size:10px;font-weight:500;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;position:relative}
+nav button{border:0;background:none;font-size:11px;font-weight:500;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;position:relative}
 nav button svg{width:25px;height:25px}nav button[aria-current=true]{color:var(--tint)}
 nav .badge{position:absolute;top:5px;left:calc(50% + 6px);min-width:17px;height:17px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;display:none;place-items:center;padding:0 4px}
 .lbl{font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;paint-order:stroke;stroke:#fff;stroke-linejoin:round;fill:#1c1c1e;pointer-events:none}
+:root[data-theme=dark] .scale{color:#fff;text-shadow:0 0 3px #000}:root[data-theme=dark] .scale i{border-color:#fff}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .scale{color:#fff;text-shadow:0 0 3px #000}:root:not([data-theme=light]) .scale i{border-color:#fff}}
 @keyframes pulse{0%{opacity:.45;transform:scale(1)}100%{opacity:0;transform:scale(2.4)}}
 .pulse{animation:pulse 2s ease-out infinite;transform-box:fill-box;transform-origin:center}
 @media(min-width:900px){.map{left:var(--side);height:calc(100dvh - var(--tab))}.sheet,.sheet.full{right:auto;width:var(--side);top:0;height:auto!important;border-radius:0;box-shadow:none;border-right:.5px solid var(--sep)}.grab{display:none}.scroll{padding-top:max(16px,env(safe-area-inset-top))}
@@ -178,7 +197,9 @@ details.more{margin-top:8px;font-size:14px;color:var(--mute)}details.more summar
 </head>
 <body>
 <div class="map" id="mapbox">
-  <svg id="map" aria-label="Karte Ski Arlberg mit offiziellen Pisten, Liften und Hütten"><g id="lines"></g><g id="base"></g><g id="dyn"></g></svg>
+  <canvas id="relief" aria-hidden="true"></canvas><canvas id="map" role="img" aria-label="Karte Ski Arlberg mit offiziellen Pisten, Liften und Hütten"></canvas>
+  <div id="meetFlag" hidden><svg viewBox="0 0 26 36"><path d="M3 34V3" stroke="#1c1c1e" stroke-width="2.5" stroke-linecap="round"/><path d="M3 3h20l-5 7 5 7H3z" fill="#ff9500" stroke="#fff" stroke-width="1.5"/><circle cx="3" cy="34" r="2" fill="#1c1c1e"/></svg></div>
+  <div id="mk"></div>
   <div class="offline glass" id="offl">Offline</div>
   <div class="ctl">
     <button class="sosb" id="sosBtn" aria-label="Notfall">SOS</button>
@@ -197,18 +218,13 @@ details.more{margin-top:8px;font-size:14px;color:var(--mute)}details.more summar
     <section class="panel on" id="p-heute">
       <p class="kicker" id="dateLine"></p>
       <h1 id="hello">Servus!</h1>
-      <div class="hero">
-        <div class="lab">Dein Skitag</div>
-        <div class="big" id="hKm">0,0 km</div>
-        <div class="row"><div><b id="hDn">0 m</b><span>bergab</span></div><div><b id="hRuns">0</b><span>Abfahrten</span></div><div><b id="hLifts">0</b><span>Lifte</span></div><div><b id="hTop">–</b><span>höchster Punkt</span></div></div>
-      </div>
-      <div id="lastLift"></div>
-      <div id="install"></div>
       <div id="welcome"></div>
+      <div id="lastLift"></div>
+      <p class="sec"><span>Wer ist gerade wo</span><button id="allToday">Alle zeigen</button></p>
+      <div class="list" id="whoList"></div>
+      <div id="meetToday" style="margin-top:8px"></div>
       <div class="tiles">
         <button class="tile hotel" id="tHotel"><span class="ico"></span><span><span class="lab">Zurück zum Hotel</span><b>Hotel Ulli</b><span class="s" id="hotelDist">Zürs 264 · Route berechnen</span></span></button>
-        <div class="tile"><span class="lab">Sonne in Zürs</span><b id="sunRange">–</b><span class="s" id="sunLeft"></span></div>
-        <button class="tile" id="tGroup"><span class="lab">Gruppe</span><b id="gCount">–</b><span class="s" id="gMeet">Kein Treffpunkt</span></button>
       </div>
       <div class="acts" style="margin-top:8px">
         <button id="qPos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span id="qPosT">Ich bin hier</span></button>
@@ -216,7 +232,14 @@ details.more{margin-top:8px;font-size:14px;color:var(--mute)}details.more summar
         <button id="qRing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Weißer Ring</button>
         <button id="qSos" class="red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 12h18"/></svg>Notfall</button>
       </div>
+      <div class="hero zero" id="hero">
+        <div class="lab">Dein Skitag</div>
+        <div class="big" id="hKm">0,0 km</div>
+        <div class="row"><div><b id="hDn">0 m</b><span>bergab</span></div><div><b id="hRuns">0</b><span>Abfahrten</span></div><div><b id="hLifts">0</b><span>Lifte</span></div><div><b id="hTop">–</b><span>höchster Punkt</span></div></div>
+      </div>
+      <div id="install"></div>
       <p class="sec"><span>Bedingungen am Berg</span><button id="liveRe">Aktualisieren</button></p>
+      <div class="list plain" style="margin-bottom:8px"><div class="item"><span class="txt" id="sunRange">–</span><span class="val" id="sunLeft"></span></div></div>
       <div class="live" id="live"></div>
       <p class="foot" id="liveFoot"></p>
     </section>
@@ -265,32 +288,33 @@ details.more{margin-top:8px;font-size:14px;color:var(--mute)}details.more summar
         <p class="foot">Name und Farbe sehen alle in deiner Gruppe.</p>
       </div>
       <div id="groupMain">
-        <div style="height:10px"></div>
-        <div id="grpCard"></div>
-        <div id="meetSlot"></div>
-        <div class="acts">
+        <div id="grpTop"><div id="grpCard"></div></div>
+        <p class="sec"><span>Wer ist gerade wo</span></p>
+        <div class="list" id="people"></div>
+        <div id="meetSlot" style="margin-top:8px"></div>
+        <p class="foot" id="syncNote"></p>
+        <div class="acts" style="margin-top:8px">
           <button id="setPos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Ich bin hier</button>
           <button id="focusAll"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="9" r="3"/><circle cx="17" cy="10" r="2.5"/><path d="M2 20c0-4 3-6 6-6s6 2 6 6M14 20c0-3 2-5 4-5s4 2 4 5"/></svg>Alle zeigen</button>
-          <button id="focusMe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Zu mir</button>
         </div>
-        <p class="foot" id="syncNote"></p>
-        <p class="sec">Wer ist wo</p>
-        <div class="list" id="people"></div>
         <p class="sec">Nachrichten</p>
         <div class="list"><div class="chat" id="chat"></div><form class="send" id="sendForm"><input id="msg" maxlength="200" placeholder="Nachricht an die Gruppe" aria-label="Nachricht" autocomplete="off"><button aria-label="Senden"><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg></button></form></div>
-        <p class="sec">Tagesspuren</p>
+        <details class="box" style="margin-top:22px"><summary>Tagesspuren und Rückblick</summary><div class="boxin">
         <div class="list plain">
           <label class="item"><span class="txt">Tag</span><select id="day"></select></label>
         </div>
         <div class="stats" id="myStats" style="margin-top:8px"></div>
         <button class="btn plainb" id="recap">Tagesrückblick als Bild teilen</button>
         <p class="foot" id="statNote">Aus deinen Standorten und dem Höhenmodell berechnet.</p>
-        <p class="sec">Standort und Privatsphäre</p>
+        </div></details>
+        <details class="box"><summary>Standort und Privatsphäre</summary><div class="boxin">
         <div class="list plain">
           <label class="item" id="gpsRow"><span class="txt">GPS-Standort live<span class="sub" id="gpsSub">Position und Spur automatisch, solange die App offen ist</span></span><input type="checkbox" class="sw" id="gpsSw" role="switch"></label>
           <label class="item"><span class="txt">Standort teilen<span class="sub">Aus: die anderen sehen dich und deine Spur nicht</span></span><input type="checkbox" class="sw" id="shareSw" role="switch"></label>
         </div>
         <p class="foot" id="gpsFoot"></p>
+        </div></details>
+        <div id="grpEnd" style="margin-top:10px"></div>
       </div>
     </section>
 
@@ -299,24 +323,26 @@ details.more{margin-top:8px;font-size:14px;color:var(--mute)}details.more summar
       <p class="sec">App weitergeben</p>
       <div class="acts"><button id="shWa" class="wa"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm0 18.2a8.2 8.2 0 01-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1112 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 01-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 00-.7.3 3 3 0 00-.9 2.2 5.2 5.2 0 001.1 2.7 11.8 11.8 0 004.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 001.8-1.2 2.2 2.2 0 00.1-1.3c0-.1-.2-.2-.5-.3z"/></svg>WhatsApp</button><button id="shAny"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6"/></svg>Teilen …</button></div>
       <p class="foot" id="shFoot">Wer den Link öffnet, bekommt eine kurze Anleitung, wie die App als Symbol auf den Home-Bildschirm kommt.</p>
-      <p class="sec">Hütten</p>
-      <div class="list" id="huts"></div>
-      <p class="sec">Offline</p>
-      <div class="list plain">
-        <div class="item"><span class="txt">Karte, Pisten und Routen<span class="sub" id="offSub">wird geprüft …</span></span><span class="val" id="offVal"></span></div>
-        <div class="item" id="installRow"><span class="txt">Als App installieren<span class="sub" id="installSub"></span></span></div>
-      </div>
       <p class="sec">Einstellungen</p>
       <div class="list plain">
         <button class="item chev" id="editMe"><span class="txt">Name und Farbe</span><span class="val" id="meVal"></span></button>
         <label class="item"><span class="txt">Handschuh-Modus<span class="sub">Große Knöpfe, starker Kontrast, wichtigste Aktionen unten</span></span><input type="checkbox" class="sw" id="gloveSw" role="switch"></label>
         <label class="item"><span class="txt">Akku sparen<span class="sub" id="saverSub"></span></span><input type="checkbox" class="sw" id="saverSw" role="switch"></label>
+      </div>
+      <details class="box"><summary>Hütten</summary><div><div class="list" id="huts"></div></div></details>
+      <details class="box"><summary>App installieren und offline nutzen</summary><div>
+      <div class="list plain">
+        <div class="item"><span class="txt">Karte, Pisten und Routen<span class="sub" id="offSub">wird geprüft …</span></span><span class="val" id="offVal"></span></div>
+        <div class="item" id="installRow"><span class="txt">Als App installieren<span class="sub" id="installSub"></span></span></div>
+      </div>
+      </div></details>
+      <details class="box"><summary>Weitere Einstellungen</summary><div><div class="list plain">
         <button class="item" id="obAgain"><span class="txt" style="color:var(--tint)">Einführung nochmal zeigen</span></button>
         <label class="item"><span class="txt">Demo-Freunde<span class="sub">Anna, Ben und Clara zum Ausprobieren</span></span><input type="checkbox" class="sw" id="demoSw" role="switch"></label>
         <button class="item" id="resetSize"><span class="txt" style="color:var(--tint)">Aufteilung Karte/Liste zurücksetzen</span></button>
         <button class="item" id="clearDay"><span class="txt" style="color:var(--red)">Heutige Spur löschen</span></button>
-      </div>
-      <p class="sec">Quellen · App-Version 7</p>
+      </div></div></details>
+      <p class="sec">Quellen · App-Version 8</p>
       <p class="foot">Pisten und Lifte: OpenStreetMap-Mitwirkende (ODbL). Lift- und Pistenstatus: Ski Arlberg über Intermaps. Lawinenlage: Lawinenwarndienst Vorarlberg über EAWS/avalanche.report. Wetter: Open-Meteo. Gelände: AWS Terrain Tiles. Zeiten und Längen sind Schätzungen; am Berg gilt die offizielle Beschilderung.</p>
     </section>
 
@@ -350,8 +376,8 @@ details.more{margin-top:8px;font-size:14px;color:var(--mute)}details.more summar
   <button data-p="gruppe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c0-4 3-6 6-6s6 2 6 6M14 20c0-3 2-5 4-5s4 2 4 5"/></svg>Gruppe<span class="badge" id="badge"></span></button>
   <button data-p="mehr"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>Mehr</button>
 </nav>
-<script src="data.js?v=7"></script>
-<script src="engine.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="data.js?v=8" defer></script>
+<script src="engine.js?v=8" defer></script>
+<script src="app.js?v=8" defer></script>
 </body>
 </html>

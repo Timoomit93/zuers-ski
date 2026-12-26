@@ -54,86 +54,159 @@ function status(w){if(!LIVE||!LIVE.lifts)return null;if(w.c=='lift'){const s=LIV
 const isClosed=w=>status(w)=='closed';
 const closedFn=()=>LIVE&&onlyOpen&&Date.now()-LIVE.t<18*3600e3?(w=>isClosed(w)||(w.c=='lift'&&liftShut(w))):null;
 
-// Karte
-const svg=$('#map'),box=$('#mapbox');let vb={x:0,y:0,w:D.W,h:D.H};
+// Karte: Gelände und Linien auf Canvas, Personen als antippbare Marker darüber
+const box=$('#mapbox'),cvR=$('#relief'),cvM=$('#map'),mk=$('#mk'),cR=cvR.getContext('2d'),cM=cvM.getContext('2d');let vb={x:0,y:0,w:D.W,h:D.H};
 const WIDE={x:-832.3,y:-723.6,w:2798,h:2560};
 const TOWNS=[['St. Anton',47.1274,10.2638],['Warth',47.2581,10.1831],['Schröcken',47.2581,10.0923]].map(([n,la,lo])=>{const [x,y]=toXY(la,lo);return {n,x,y}});
-const asp=()=>{const r=box.getBoundingClientRect();return (r.height||1)/(r.width||1)};
-const MAXW=()=>Math.max(WIDE.w,WIDE.h/asp());
-function clampVb(){vb.w=Math.min(MAXW(),Math.max(60,vb.w));vb.h=vb.w*asp();const fx=(lo,hi,v,sz)=>sz>=hi-lo?lo+(hi-lo-sz)/2:Math.max(lo,Math.min(hi-sz,v));vb.x=fx(WIDE.x,WIDE.x+WIDE.w,vb.x,vb.w);vb.y=fx(WIDE.y,WIDE.y+WIDE.h,vb.y,vb.h)}
-function fitTo(x0,y0,x1,y1,pad=60){const a=asp();let w=Math.max(x1-x0+pad*2,100),h=Math.max(y1-y0+pad*2,100);if(h/w>a)w=h/a;else h=w*a;vb={x:(x0+x1)/2-w/2,y:(y0+y1)/2-h/2,w,h};clampVb();drawAll()}
-function fitAll(){fitTo(60,60,D.W-60,D.H-60,0)}
-const k=()=>vb.w/(box.clientWidth||1);
-function setVb(){svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);const m=k()*100*10;const nice=[50,100,200,500,1000,2000,5000,10000].find(v=>v>=m*.6)||10000;$('#scale').innerHTML=`${nice>=1000?nice/1000+' km':nice+' m'}<i style="width:${nice/10/k()}px"></i>`}
+let bw=1,bh=1,dpr=1;
+const asp=()=>bh/bw,k=()=>vb.w/bw;
+const MAXW=()=>Math.min(WIDE.w,WIDE.h/asp());
+const limW=w=>Math.min(MAXW(),Math.max(60,w));
+function clampVb(v=vb){v.w=limW(v.w);v.h=v.w*asp();const fx=(lo,hi,a,sz)=>sz>=hi-lo?lo+(hi-lo-sz)/2:Math.max(lo,Math.min(hi-sz,a));v.x=fx(WIDE.x,WIDE.x+WIDE.w,v.x,v.w);v.y=fx(WIDE.y,WIDE.y+WIDE.h,v.y,v.h);return v}
 const COL={blue:'var(--blue)',red:'var(--red)',black:'var(--black)',route:'var(--route)',free:'var(--route)',lift:'var(--lift)',walk:'#8e8e93'};
-const MCOL={blue:'#2f6fd6',red:'#e23b46',black:'#1c1c1e',route:'#e0782a',free:'#e0782a'};
-const pts=p=>p.map(q=>q[0]+','+q[1]).join(' ');
-const NS='vector-effect="non-scaling-stroke"';
-// Linien (Pisten, Lifte, Route) – Strichbreite in Bildschirmpixeln, nur bei Änderungen neu
-function drawLines(){const hasR=route.length>0,inR=new Set(route.flatMap(L=>L.w));
-  let s=`<image class="relief" href="relief-wide.jpg" x="${WIDE.x}" y="${WIDE.y}" width="${WIDE.w}" height="${WIDE.h}" preserveAspectRatio="none"/><image class="relief" href="relief.jpg" x="0" y="0" width="${D.W}" height="${D.H}" preserveAspectRatio="none"/>`;
-  const order=['free','blue','red','black','route','lift'];
-  for(const t of order)for(const w of WY){if(w.c!=t)continue;if(t=='free'&&!layers.free&&!inR.has(w.i))continue;const on=selW==w.i,cl=isClosed(w);
-    const dim=(hasR&&!inR.has(w.i)&&!on)||(tab=='route'&&!hasR&&w.c!='lift'&&!allow[w.c=='free'?'route':w.c]);const op=dim?.3:cl?.55:1,P2=pts(w.p);
-    if(t=='lift'){s+=`<polyline points="${P2}" fill="none" stroke="#fff" stroke-width="${on?6:3.4}" ${NS} opacity="${op*.6}"/><polyline points="${P2}" fill="none" stroke="${on?'var(--tint)':cl?'#8e8e93':'#2c2c30'}" stroke-width="${on?3:1.5}" ${cl?'stroke-dasharray="5 4"':''} ${NS} opacity="${op}"/>`;continue}
-    const c=cl?'#8e8e93':MCOL[t],wd=t=='free'?1.6:2.4;
-    if(on)s+=`<polyline points="${P2}" fill="none" stroke="var(--tint)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" ${NS} opacity=".3"/>`;
-    s+=`<polyline points="${P2}" fill="none" stroke="#fff" stroke-width="${wd+1.6}" stroke-linecap="round" stroke-linejoin="round" ${NS} opacity="${op*(t=='free'?.35:.6)}"/><polyline points="${P2}" fill="none" stroke="${c}" stroke-width="${wd}" ${t=='route'||cl?'stroke-dasharray="6 4"':t=='free'?'stroke-dasharray="2 4"':''} stroke-linecap="round" stroke-linejoin="round" ${NS} opacity="${op}"/>`}
-  for(const L of route){const P2=pts(L.p);s+=`<polyline points="${P2}" fill="none" stroke="var(--tint)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" ${NS} opacity=".28"/><polyline points="${P2}" fill="none" stroke="${L.t=='lift'?'var(--tint)':COL[L.t]}" stroke-width="${L.t=='lift'?3:4.5}" ${L.t=='walk'?'stroke-dasharray="2 5"':''} stroke-linecap="round" stroke-linejoin="round" ${NS}/>`}
-  for(const w of WY){if(w.c=='free'&&!layers.free)continue;s+=`<polyline data-w="${w.i}" points="${pts(w.p)}" fill="none" stroke="transparent" stroke-width="18" ${NS} style="cursor:pointer"/>`}
-  $('#lines').innerHTML=s}
-// Beschriftungen und Symbole – skalieren mit dem Zoom
-function drawBase(){const u=k();let s='';
-  for(const t of TOWNS)s+=`<circle cx="${t.x}" cy="${t.y}" r="${4*u}" fill="#636366"/><text x="${t.x+8*u}" y="${t.y-6*u}" class="lbl" style="font-size:${13*u}px;font-weight:600;font-style:italic;fill:#48484a;stroke-width:${3*u}px">${t.n}</text>`;
-  // Liftsymbol an der Bergstation, ab mittlerem Zoom
-  if(u<2.2)for(const w of WY){if(w.c!='lift')continue;const b=w.p[w.p.length-1];s+=`<rect x="${b[0]-2.5*u}" y="${b[1]-2.5*u}" width="${5*u}" height="${5*u}" fill="${isClosed(w)?'#8e8e93':'var(--lift)'}"/>`}
-  if(layers.huts)HUTS.forEach((h,i)=>{s+=`<g data-hut="${i}" style="cursor:pointer"><circle cx="${h.x}" cy="${h.y}" r="${16*u}" fill="transparent"/><rect x="${h.x-8*u}" y="${h.y-8*u}" width="${16*u}" height="${16*u}" rx="${4*u}" fill="var(--hut)" stroke="#fff" stroke-width="${1.5*u}"/><path d="M${h.x-4.5*u} ${h.y+.5*u}L${h.x} ${h.y-4*u}L${h.x+4.5*u} ${h.y+.5*u}V${h.y+4.5*u}H${h.x-4.5*u}Z" fill="#fff"/></g>`});
-  const placed=[];const fs=13*u;const keys=Object.keys(P).filter(id=>id!='HO').sort((a,b)=>(P[a].t=='v'?0:1)-(P[b].t=='v'?0:1));
-  for(const id of keys){const n=P[id],v=n.t=='v',isSel=sel==id,r=(v?4:4.5)*u;
-    s+=`<g data-n="${id}" style="cursor:pointer"><circle cx="${n.x}" cy="${n.y}" r="${22*u}" fill="transparent"/>${isSel?`<circle cx="${n.x}" cy="${n.y}" r="${13*u}" fill="var(--tint)" opacity=".3"/>`:''}<circle cx="${n.x}" cy="${n.y}" r="${r}" fill="${isSel?'var(--tint)':v?'#1c1c1e':'#fff'}" stroke="${isSel?'#fff':'#1c1c1e'}" stroke-width="${2*u}"/></g>`;
-    if(u>3.2&&!v&&!isSel)continue;
-    const lab=n.n,f=(v?fs*1.55:fs),w=lab.length*f*.55,h=f;
-    const cands=[[n.x+9*u,n.y-5*u,'start'],[n.x-9*u,n.y-5*u,'end'],[n.x,n.y-12*u,'middle'],[n.x,n.y+f+8*u,'middle']];
-    for(const [lx,ly,an] of cands){const x0=an=='start'?lx:an=='end'?lx-w:lx-w/2,bb=[x0,ly-h,x0+w,ly+3*u];
-      if(!placed.some(p=>bb[0]<p[2]&&bb[2]>p[0]&&bb[1]<p[3]&&bb[3]>p[1])||(isSel||v)&&an=='middle'&&ly>n.y){placed.push(bb);s+=`<text x="${lx}" y="${ly}" text-anchor="${an}" class="lbl" style="font-size:${f}px;font-weight:${v?800:600};${v?"font-family:Georgia,'Times New Roman',serif;font-style:italic;letter-spacing:-.01em;":''}stroke-width:${(v?3.6:3)*u}px">${esc(lab)}${!v?`<tspan style="font-weight:400;font-size:${f*.8}px" fill="#555"> ${n.h}</tspan>`:`<tspan x="${lx}" dy="${fs*.95}" style="font:600 ${fs*.75}px -apple-system,system-ui,sans-serif;fill:#333">${n.h}</tspan>`}</text>`;break}}}
-  {const h=HOTEL,on=sel=='HO',cy=h.y-22*u;s+=`<g data-n="HO" style="cursor:pointer"><circle cx="${h.x}" cy="${cy}" r="${20*u}" fill="transparent"/>${on?`<circle cx="${h.x}" cy="${cy}" r="${19*u}" fill="var(--hotel)" opacity=".3"/>`:''}<path d="M${h.x} ${h.y}L${h.x-7*u} ${cy+8*u}A${13*u} ${13*u} 0 1 1 ${h.x+7*u} ${cy+8*u}Z" fill="var(--hotel)" stroke="#fff" stroke-width="${2*u}" stroke-linejoin="round"/><g transform="translate(${h.x-8*u} ${cy-8*u}) scale(${.667*u})">${ICO.bed.replace(/<\/?svg[^>]*>/g,'')}</g>`+(u<3.2?`<text x="${h.x+17*u}" y="${cy+4*u}" class="lbl" style="font-size:${13*u}px;font-weight:700;fill:var(--hotel);stroke-width:${3.2*u}px">Hotel Ulli</text>`:'')+'</g>'}
-  $('#base').innerHTML=s;setVb()}
-function drawDyn(){const u=k();let s='';const ps=layers.people?visiblePeople():visiblePeople().filter(p=>p.self);
-  if(meet){const [x,y]=toXY(meet.la,meet.lo);s+=`<g><path d="M${x} ${y}V${y-30*u}" stroke="#1c1c1e" stroke-width="${2*u}"/><path d="M${x} ${y-30*u}h${18*u}l-${4*u} ${6*u}l${4*u} ${6*u}h-${18*u}z" fill="#ff9500" stroke="#fff" stroke-width="${1*u}"/><circle cx="${x}" cy="${y}" r="${3*u}" fill="#1c1c1e"/></g>`}
-  if(layers.tracks&&(tab=='gruppe'||tab=='heute'))for(const p of ps){const tr=(p.tracks||{})[day]||[];if(tr.length<2)continue;const P2=tr.map(q=>toXY(q[0],q[1]).join(',')).join(' ');
-    s+=`<polyline points="${P2}" fill="none" stroke="#fff" stroke-width="6" ${NS} stroke-linejoin="round" stroke-linecap="round" opacity=".8"/><polyline points="${P2}" fill="none" stroke="${esc(p.color)}" stroke-width="3.5" ${NS} stroke-linejoin="round" stroke-linecap="round" ${day==today()?'':'stroke-dasharray="6 4"'}/>`}
-  if(day==today())for(const p of ps){if(p.la==null)continue;const [x,y]=toXY(p.la,p.lo),old=Date.now()-p.t>3*3600e3;
-    if(p.self&&p.acc&&gpsOn)s+=`<circle cx="${x}" cy="${y}" r="${Math.max(p.acc/10,11*u)}" fill="var(--tint)" opacity=".12"/>`;
-    if(!old)s+=`<circle cx="${x}" cy="${y}" r="${11*u}" fill="${esc(p.color)}" class="pulse"/>`;
-    s+=`<g opacity="${old?.5:1}"><circle cx="${x}" cy="${y}" r="${11*u}" fill="${esc(p.color)}" stroke="#fff" stroke-width="${2.5*u}"/><text x="${x}" y="${y+4.5*u}" text-anchor="middle" style="font:700 ${12*u}px -apple-system,system-ui,sans-serif" fill="#fff">${esc((p.name||'?')[0].toUpperCase())}</text>${u<4.5?`<text x="${x}" y="${y+26*u}" text-anchor="middle" class="lbl" style="font-size:${12*u}px;font-weight:600;stroke-width:${3*u}px">${esc(p.name)}</text>`:''}</g>`}
-  $('#dyn').innerHTML=s}
+const MCOL={blue:'#2f6fd6',red:'#e23b46',black:'#1c1c1e',route:'#e0782a',free:'#e0782a',walk:'#8e8e93'};
+const mqDark=matchMedia('(prefers-color-scheme:dark)');let dark=false;
+function readTheme(){const t=document.documentElement.dataset.theme;dark=t?t=='dark':mqDark.matches;invalidate()}
+const TINT=()=>dark?'#0a84ff':'#007aff';
+const imgs={};function loadImg(n){const i=new Image();i.decoding='async';i.onload=()=>{imgs[n]=i;invalidate()};i.src=n+'.webp'}
+loadImg('relief');setTimeout(()=>loadImg('relief-wide'),350);
+
+// Pfade einmal bauen, dann nur noch zeichnen
+const mkPath=(ps,p=new Path2D())=>{ps.forEach((q,i)=>i?p.lineTo(q[0],q[1]):p.moveTo(q[0],q[1]));return p};
+let strokes=[],tracks=[];
+function drawLines(){const hasR=route.length>0,inR=new Set(route.flatMap(L=>L.w));strokes=[];
+  for(const t of ['free','blue','red','black','route','lift']){const G=new Map();
+    for(const w of WY){if(w.c!=t||(t=='free'&&!layers.free&&!inR.has(w.i)))continue;const on=selW==w.i,cl=isClosed(w);
+      const dim=(hasR&&!inR.has(w.i)&&!on)||(tab=='route'&&!hasR&&t!='lift'&&!allow[t=='free'?'route':t]);const key=(on?1:0)+'|'+(cl?1:0)+'|'+(dim?1:0);
+      let g=G.get(key);if(!g)G.set(key,g={on,cl,dim,p:new Path2D()});mkPath(w.p,g.p)}
+    for(const g of [...G.values()].sort((a,b)=>a.on-b.on)){const op=g.dim?.3:g.cl?.55:1,p=g.p;
+      if(t=='lift'){strokes.push({p,c:'#fff',w:g.on?6:3.4,a:op*.6},{p,c:g.on?'tint':g.cl?'#8e8e93':'#2c2c30',w:g.on?3:1.5,a:op,d:g.cl?[5,4]:null});continue}
+      const wd=t=='free'?1.6:2.4;if(g.on)strokes.push({p,c:'tint',w:12,a:.3});
+      strokes.push({p,c:'#fff',w:wd+1.6,a:op*(t=='free'?.35:.6)},{p,c:g.cl?'#8e8e93':MCOL[t],w:wd,a:op,d:t=='route'||g.cl?[6,4]:t=='free'?[2,4]:null})}}
+  for(const L of route){const p=mkPath(L.p);strokes.push({p,c:'tint',w:11,a:.28},{p,c:L.t=='lift'?'tint':MCOL[L.t],w:L.t=='lift'?3:4.5,a:1,d:L.t=='walk'?[2,5]:null})}
+  invalidate()}
+function drawBase(){labU=0;invalidate()}
+// Personen, Treffpunkt und Spuren übernehmen
+let mkPeople=[],mkEls=new Map(),mkGroups=[],mkU=0;
+function drawDyn(){const all=visiblePeople();tracks=[];
+  if(layers.tracks&&(tab=='gruppe'||tab=='heute'))for(const p of all){if(!p.self&&!layers.people)continue;const tr=(p.tracks||{})[day]||[];if(tr.length<2)continue;const q=mkPath(tr.map(a=>toXY(a[0],a[1])));
+    tracks.push({p:q,c:'#fff',w:6,a:.8},{p:q,c:p.color,w:3.5,a:1,d:day==today()?null:[6,4]})}
+  mkPeople=day==today()?all.filter(p=>p.la!=null&&(p.self||layers.people)&&Date.now()-p.t<18*3600e3).map(p=>{const [x,y]=toXY(p.la,p.lo);return {p,x,y}}):[];
+  mkU=0;invalidate()}
+// Wer dicht beieinander steht, wird zu einem Marker
+function groupMarkers(u){mkGroups=[];for(const m of mkPeople){const g=mkGroups.find(g=>Math.hypot(g.x-m.x,g.y-m.y)/u<32);if(g){g.m.push(m);g.x=g.m.reduce((a,b)=>a+b.x,0)/g.m.length;g.y=g.m.reduce((a,b)=>a+b.y,0)/g.m.length}else mkGroups.push({m:[m],x:m.x,y:m.y})}
+  const keep=new Set();
+  for(const g of mkGroups){const id=g.m.map(m=>m.p.id).sort().join('+');keep.add(id);g.id=id;let e=mkEls.get(id);if(!e){e=document.createElement('button');e.className='pm';e.type='button';mk.appendChild(e);mkEls.set(id,e)}
+    e._g=g;const ps=g.m.map(m=>m.p),live=ps.some(p=>pState(p)=='live');let h;
+    if(ps.length==1){const p=ps[0];h=`${live?'<i class="pls"></i>':''}${live&&p.hd!=null?`<i class="hd" style="transform:rotate(${Math.round(p.hd)}deg)"></i>`:''}<b>${esc(ini(p))}</b><span>${esc(p.self?'Du':p.name)}${live?'':' · '+agoS(p.t)}</span>`;e.style.setProperty('--c',p.color)}
+    else{h=`${live?'<i class="pls"></i>':''}<b>${ps.length}</b><span>${esc(ps.slice(0,2).map(p=>p.self?'Du':p.name).join(', ')+(ps.length>2?' +'+(ps.length-2):''))}</span>`;e.style.setProperty('--c','#3a3a3c')}
+    if(e._h!=h){e._h=h;e.innerHTML=h}e.classList.toggle('old',!live);e.setAttribute('aria-label',ps.map(p=>(p.self?'Du':p.name)+', '+where(p)).join('; '))}
+  for(const [id,e] of mkEls)if(!keep.has(id)){e.remove();mkEls.delete(id)}
+  mkU=u}
+// Beschriftung: Anordnung hängt nur vom Zoom ab und wird dafür gemerkt
+let lab=[],labU=0;const FU='-apple-system,system-ui,sans-serif',tw=new Map();
+const textW=(t,f)=>{const key=f+t;let w=tw.get(key);if(w==null){cM.font=f;w=cM.measureText(t).width;tw.set(key,w)}return w};
+const showSt=u=>u<1.9,showHut=u=>u<2.3;
+function layout(u){lab=[];const placed=[[HOTEL.x/u-15,HOTEL.y/u-38,HOTEL.x/u+15,HOTEL.y/u]];const hit=b=>placed.some(p=>b[0]<p[2]&&b[2]>p[0]&&b[1]<p[3]&&b[3]>p[1]);
+  if(layers.huts&&showHut(u))for(const h of HUTS)placed.push([h.x/u-9,h.y/u-9,h.x/u+9,h.y/u+9]);
+  const put=(x,y,t,f,h,sub,o)=>{const w=Math.max(textW(t,f),0),C=[[x+9,y-4,0],[x-9-w,y-4,1],[x-w/2,y-12,2],[x-w/2,y+h+8,3]];
+    for(const [lx,ly,i] of C){const b=[lx-2,ly-h,lx+w+2,ly+(sub?14:3)];if(!hit(b)||(o.sel&&i==3)){placed.push(b);lab.push({x:lx,y:ly,t,f,sub,...o});return}}};
+  if(u<3.6){const f='700 13px '+FU,x=HOTEL.x/u+17,y=HOTEL.y/u-18;placed.push([x,y-13,x+textW('Hotel Ulli',f),y+3]);lab.push({x,y,t:'Hotel Ulli',f,hotel:1})}
+  const ids=Object.keys(P).filter(i=>i!='HO');
+  for(const id of ids.filter(i=>P[i].t=='v'))put(P[id].x/u,P[id].y/u,P[id].n,"italic 800 19px Georgia,'Times New Roman',serif",18,u<2.6?nf(P[id].h)+' m':'',{sel:sel==id});
+  for(const id of ids)if(P[id].t!='v'&&(showSt(u)||sel==id))put(P[id].x/u,P[id].y/u,P[id].n,'600 13px '+FU,13,'',{sel:sel==id});
+  if(layers.huts&&u<.9)for(const h of HUTS)put(h.x/u,h.y/u,h.n,'600 12px '+FU,12,'',{hut:1});
+  labU=u}
+function strokeAll(c,list,u){for(const s of list){c.globalAlpha=s.a;c.strokeStyle=s.c=='tint'?TINT():s.c;c.lineWidth=s.w*u;c.setLineDash(s.d?s.d.map(v=>v*u):[]);c.stroke(s.p)}c.globalAlpha=1;c.setLineDash([])}
+function blit(img,x,y,w,h){if(!img)return false;const m=OV*k(),x0=Math.max(x,vb.x-m),y0=Math.max(y,vb.y-m),x1=Math.min(x+w,vb.x+vb.w+m),y1=Math.min(y+h,vb.y+vb.h+m);if(x1<=x0||y1<=y0)return false;const fx=img.naturalWidth/w,fy=img.naturalHeight/h;
+  cR.drawImage(img,(x0-x)*fx,(y0-y)*fy,(x1-x0)*fx,(y1-y0)*fy,x0,y0,x1-x0,y1-y0)}
+const huPath=new Path2D('M-4.5 .5L0 -4L4.5 .5V4.5H-4.5Z'),pinPath=new Path2D('M0 0L-7 -14A13 13 0 1 1 7 -14Z'),bedPath=new Path2D('M3 18V6M3 14h18v4M21 14v-2a3 3 0 00-3-3h-7v5');
+const rr=(c,x,y,w,h,r)=>{c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()};
+// Beim Schieben wird das fertige Bild nur verschoben (mit Rand OV) und erst am Ende neu gezeichnet
+const OV=110;let raf=0,relKey='',full=true,p0=null,settle=0;
+function invalidate(){full=true;if(!raf)raf=requestAnimationFrame(frame)}
+function move(){clearTimeout(settle);settle=setTimeout(invalidate,160);if(!raf)raf=requestAnimationFrame(frame)}
+function frame(){raf=0;if(bw<2||bh<2)return;const u=k();
+  if(!full&&p0){const f=p0.u/u,tx=(p0.x-vb.x)/u,ty=(p0.y-vb.y)/u;// Rand noch ausreichend?
+    if(f<.72||f>1.6||tx-OV*f>1||ty-OV*f>1||tx+(p0.w+OV)*f<bw-1||ty+(p0.h+OV)*f<bh-1)full=true}
+  if(full){full=false;paint();p0={x:vb.x,y:vb.y,u,w:bw,h:bh}}
+  const f=p0.u/u,tr=`translate(${((p0.x-vb.x)/u-OV*f).toFixed(2)}px,${((p0.y-vb.y)/u-OV*f).toFixed(2)}px) scale(${f.toFixed(5)})`;cvR.style.transform=cvM.style.transform=tr;placeMarkers(u)}
+function paint(){const u=k(),S=dpr/u,H=Math.ceil((bh+2*OV)*dpr),O=OV*dpr;
+  const rk=[vb.x,vb.y,vb.w,bw,bh,dpr,!!imgs.relief,!!imgs['relief-wide']].join();
+  if(rk!=relKey){relKey=rk;cR.setTransform(1,0,0,1,0,0);cR.clearRect(0,0,cvR.width,H);cR.setTransform(S,0,0,S,O-vb.x*S,O-vb.y*S);
+    const m=OV*u;if(vb.x<m||vb.y<m||vb.x+vb.w+m>D.W||vb.y+vb.h+m>D.H||!imgs.relief)blit(imgs['relief-wide'],WIDE.x,WIDE.y,WIDE.w,WIDE.h);blit(imgs.relief,0,0,D.W,D.H)}
+  const c=cM;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cvM.width,H);c.setTransform(S,0,0,S,O-vb.x*S,O-vb.y*S);c.lineCap=c.lineJoin='round';strokeAll(c,strokes,u);strokeAll(c,tracks,u);
+  // ab hier in Bildschirmpunkten
+  const ox=vb.x/u,oy=vb.y/u,at=(x,y)=>c.setTransform(dpr,0,0,dpr,(x-ox+OV)*dpr,(y-oy+OV)*dpr),vis=(x,y)=>x>ox-OV-40&&x<ox+bw+OV+40&&y>oy-OV-10&&y<oy+bh+OV+50;
+  if(labU!=u)layout(u);
+  c.lineWidth=2;for(const t of TOWNS){const x=t.x/u,y=t.y/u;if(!vis(x,y))continue;at(x,y);c.fillStyle='#636366';c.beginPath();c.arc(0,0,4,0,7);c.fill();c.font='italic 600 13px '+FU;halo(c,t.n,8,-6,dark?'#d1d1d6':'#48484a')}
+  if(showHut(u))for(const w of WY){if(w.c!='lift')continue;const b=w.p[w.p.length-1];if(!vis(b[0]/u,b[1]/u))continue;at(b[0]/u,b[1]/u);c.fillStyle=isClosed(w)?'#8e8e93':'#3a3a3c';c.fillRect(-2.5,-2.5,5,5)}
+  if(layers.huts&&showHut(u))for(const h of HUTS){if(!vis(h.x/u,h.y/u))continue;at(h.x/u,h.y/u);rr(c,-8,-8,16,16,4);c.fillStyle='#a2652d';c.fill();c.strokeStyle='#fff';c.lineWidth=1.5;c.stroke();c.fillStyle='#fff';c.fill(huPath)}
+  for(const id in P){if(id=='HO')continue;const n=P[id],v=n.t=='v',on=sel==id;if(!v&&!on&&!showSt(u)||!vis(n.x/u,n.y/u))continue;at(n.x/u,n.y/u);if(on){c.globalAlpha=.3;c.fillStyle=TINT();c.beginPath();c.arc(0,0,13,0,7);c.fill();c.globalAlpha=1}
+    c.beginPath();c.arc(0,0,v?4:4.5,0,7);c.fillStyle=on?TINT():v?'#1c1c1e':'#fff';c.fill();c.strokeStyle=on?'#fff':v?'#fff':'#1c1c1e';c.lineWidth=v?1.5:2;c.stroke()}
+  at(HOTEL.x/u,HOTEL.y/u);if(sel=='HO'){c.globalAlpha=.3;c.fillStyle='#5e5ce6';c.beginPath();c.arc(0,-24,20,0,7);c.fill();c.globalAlpha=1}
+  c.fillStyle='#5e5ce6';c.strokeStyle='#fff';c.lineWidth=2;c.fill(pinPath);c.stroke(pinPath);c.translate(-8,-33);c.scale(.667,.667);c.lineWidth=2.2;c.stroke(bedPath);c.beginPath();c.arc(7,11,1.8,0,7);c.fillStyle='#fff';c.fill();
+  for(const l of lab){if(l.x<ox-OV-220||l.x>ox+bw+OV||l.y<oy-OV-20||l.y>oy+bh+OV+30)continue;at(l.x,l.y);c.font=l.f;halo(c,l.t,0,0,l.hotel?(dark?'#a5a4ff':'#4a48c9'):l.hut?(dark?'#ffc58a':'#7a4413'):dark?'#fff':'#1c1c1e');if(l.sub){c.font='600 11px '+FU;halo(c,l.sub,0,12,dark?'#d1d1d6':'#333')}}}
+function placeMarkers(u){const ox=vb.x/u,oy=vb.y/u;if(mkU!=u&&(!mkU||mkU/u>1.08||mkU/u<.93||!g0))groupMarkers(u);
+  for(const g of mkGroups){const e=mkEls.get(g.id),x=g.x/u-ox,y=g.y/u-oy,off=x<-60||x>bw+60||y<-60||y>bh+60;e.style.visibility=off?'hidden':'';if(!off)e.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`}
+  const mf=$('#meetFlag');if(meet){const [x,y]=toXY(meet.la,meet.lo);mf.hidden=false;mf.style.transform=`translate(${(x/u-ox).toFixed(1)}px,${(y/u-oy).toFixed(1)}px)`}else mf.hidden=true;
+  const m=u*1000,nice=[50,100,200,500,1000,2000,5000,10000].find(v=>v>=m*.6)||10000,st=(nice>=1000?nice/1000+' km':nice+' m')+'|'+Math.round(nice/10/u);
+  if(st!=scaleTxt){scaleTxt=st;const [a,b]=st.split('|');$('#scale').innerHTML=`${a}<i style="width:${b}px"></i>`}}
+let scaleTxt='';
+function halo(c,t,x,y,f){c.strokeStyle=dark?'rgba(0,0,0,.75)':'#fff';c.lineWidth=3.4;c.lineJoin='round';c.strokeText(t,x,y);c.fillStyle=f;c.fillText(t,x,y)}
 function drawAll(){drawLines();drawBase();drawDyn()}
-let raf=0;function soon(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;drawBase();drawDyn()})}
-function zoomAt(f,cx,cy){cx??=vb.x+vb.w/2;cy??=vb.y+vb.h/2;const w=Math.min(MAXW(),Math.max(60,vb.w*f)),r=w/vb.w;vb.x=cx-(cx-vb.x)*r;vb.y=cy-(cy-vb.y)*r;vb.w=w;clampVb();setVb();soon()}
-$('#zin').onclick=()=>zoomAt(.6);$('#zout').onclick=()=>zoomAt(1/.6);$('#zfit').onclick=fitAll;
-function toMap(cx,cy){const r=svg.getBoundingClientRect();return [vb.x+(cx-r.left)*vb.w/r.width,vb.y+(cy-r.top)*vb.h/r.height]}
-function focusOn(x,y,w=300){vb.w=w;clampVb();vb.x=x-vb.w/2;vb.y=y-vb.h/2;clampVb();setVb();soon()}
+const setVb=invalidate,soon=invalidate;
+
+// Bewegungen
+let anim=0,userMoved=false;const calm=matchMedia('(prefers-reduced-motion:reduce)');
+function stopAnim(){cancelAnimationFrame(anim);anim=0}
+function fly(to,ms=320){stopAnim();clampVb(to);if(calm.matches||!ms){vb=to;ms?invalidate():move();return}const a={...vb},t0=performance.now(),cx=v=>v.x+v.w/2,cy=v=>v.y+v.h/2;
+  const st=()=>{const t=Math.min(1,(performance.now()-t0)/ms),e=1-(1-t)**3,w=a.w*(to.w/a.w)**e,h=w*asp();vb=clampVb({w,h,x:cx(a)+(cx(to)-cx(a))*e-w/2,y:cy(a)+(cy(to)-cy(a))*e-h/2});if(t==1)full=true;paintNow();anim=t<1?requestAnimationFrame(st):0};anim=requestAnimationFrame(st)}
+function paintNow(){if(raf)cancelAnimationFrame(raf);frame()}
+function boxVb(x0,y0,x1,y1,pad=60){const a=asp();const f=bw/Math.max(80,bw-62);let w=Math.max(x1-x0+pad*2,100)*f,h=Math.max(y1-y0+pad*2,100);if(h/w>a)w=h/a;else h=w*a;return {x:(x0+x1)/2-w/f/2,y:(y0+y1)/2-h/2,w,h}}
+function fitTo(x0,y0,x1,y1,pad=60){userMoved=true;fly(boxVb(x0,y0,x1,y1,pad))}
+function fitAll(){fitTo(60,60,D.W-60,D.H-60,0)}
+// Startansicht: Gruppe, wenn jemand im Gebiet ist, sonst Lech und Zürs
+const onMap=p=>{const [x,y]=toXY(p.la,p.lo);return x>-250&&y>-250&&x<D.W+250&&y<D.H+250};
+function homeView(ms){if(userMoved)return;const q=mkPeople.filter(m=>onMap(m.p)&&Date.now()-m.p.t<3*3600e3);
+  const v=q.length?boxVb(Math.min(...q.map(a=>a.x)),Math.min(...q.map(a=>a.y)),Math.max(...q.map(a=>a.x)),Math.max(...q.map(a=>a.y)),130):boxVb(230,190,720,760,30);fly(v,ms)}
+function zoomAt(f,cx,cy,ms){userMoved=true;cx??=vb.x+vb.w/2;cy??=vb.y+vb.h/2;const w=limW(vb.w*f),r=w/vb.w,to={x:cx-(cx-vb.x)*r,y:cy-(cy-vb.y)*r,w};ms?fly(to,ms):(stopAnim(),vb=clampVb(to),move())}
+$('#zin').onclick=()=>zoomAt(.6,null,null,220);$('#zout').onclick=()=>zoomAt(1/.6,null,null,220);$('#zfit').onclick=fitAll;
+let br={left:0,top:0};
+const toMap=(cx,cy)=>[vb.x+(cx-br.left)*k(),vb.y+(cy-br.top)*k()];
+function focusOn(x,y,w=300){userMoved=true;const nw=limW(w),h=nw*asp();fly({x:x-nw/2,y:y-h/2,w:nw,h})}
 const ptrs=new Map();let g0=null,lastTap=0;
-svg.addEventListener('pointerdown',ev=>{try{svg.setPointerCapture(ev.pointerId)}catch(e){}ptrs.set(ev.pointerId,[ev.clientX,ev.clientY]);
-  if(ptrs.size==1)g0={x:ev.clientX,y:ev.clientY,vb:{...vb},moved:false,target:ev.target};
-  if(ptrs.size==2){const [a,b]=[...ptrs.values()];g0={pinch:true,d:Math.hypot(a[0]-b[0],a[1]-b[1]),c:toMap((a[0]+b[0])/2,(a[1]+b[1])/2),vb:{...vb},moved:true}}});
-svg.addEventListener('pointermove',ev=>{if(!ptrs.has(ev.pointerId)||!g0)return;ptrs.set(ev.pointerId,[ev.clientX,ev.clientY]);const r=svg.getBoundingClientRect();
-  if(g0.pinch&&ptrs.size==2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);const w=Math.min(MAXW(),Math.max(60,g0.vb.w*g0.d/d));const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
-    vb.w=w;vb.h=w*r.height/r.width;vb.x=g0.c[0]-(mx-r.left)*vb.w/r.width;vb.y=g0.c[1]-(my-r.top)*vb.h/r.height;setVb();return}
-  if(g0.pinch)return;const dx=ev.clientX-g0.x,dy=ev.clientY-g0.y;if(Math.abs(dx)+Math.abs(dy)>7)g0.moved=true;
-  if(g0.moved){follow=false;vb.x=g0.vb.x-dx*vb.w/r.width;vb.y=g0.vb.y-dy*vb.h/r.height;clampVb();setVb()}});
-function endPtr(ev){if(!ptrs.has(ev.pointerId))return;ptrs.delete(ev.pointerId);if(ptrs.size>0)return;const g=g0;g0=null;if(!g)return;
-  if(g.moved){clampVb();soon();return}
-  const now=Date.now();if(now-lastTap<300){lastTap=0;const p=toMap(ev.clientX,ev.clientY);zoomAt(.55,p[0],p[1]);return}lastTap=now;
-  const p=toMap(ev.clientX,ev.clientY);
-  if(picking){setMyPos(...toLL(p[0],p[1]));return}
-  const t=g.target.closest?g.target:null,n=t&&t.closest('[data-n]'),h=t&&t.closest('[data-hut]'),w=t&&t.closest('[data-w]');
-  if(n)showPlace(n.dataset.n);else if(h)showHut(+h.dataset.hut);else if(w)showWay(+w.dataset.w);else if(card)closeCard()}
-svg.addEventListener('pointerup',endPtr);svg.addEventListener('pointercancel',ev=>{ptrs.delete(ev.pointerId);if(!ptrs.size)g0=null});
-svg.addEventListener('wheel',ev=>{ev.preventDefault();const p=toMap(ev.clientX,ev.clientY);zoomAt(ev.deltaY>0?1.18:.85,p[0],p[1])},{passive:false});
-new ResizeObserver(()=>{box.classList.toggle('tiny',box.clientHeight<240);clampVb();setVb();soon()}).observe(box);
+box.addEventListener('pointerdown',ev=>{if(ev.target.closest('.ctl,.hint'))return;const r=box.getBoundingClientRect();br={left:r.left,top:r.top};stopAnim();try{box.setPointerCapture(ev.pointerId)}catch(e){}ptrs.set(ev.pointerId,[ev.clientX,ev.clientY]);
+  if(ptrs.size==1)g0={x:ev.clientX,y:ev.clientY,vb:{...vb},moved:false,el:ev.target.closest('.pm'),v:[]};
+  if(ptrs.size==2){const [a,b]=[...ptrs.values()];g0={pinch:true,d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,c:toMap((a[0]+b[0])/2,(a[1]+b[1])/2),w:vb.w,moved:true}}});
+box.addEventListener('pointermove',ev=>{if(!ptrs.has(ev.pointerId)||!g0)return;ptrs.set(ev.pointerId,[ev.clientX,ev.clientY]);
+  if(g0.pinch){if(ptrs.size<2)return;userMoved=true;follow=false;const [a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1])||1,w=limW(g0.w*g0.d/d),u=w/bw;vb=clampVb({w,x:g0.c[0]-((a[0]+b[0])/2-br.left)*u,y:g0.c[1]-((a[1]+b[1])/2-br.top)*u});move();return}
+  const dx=ev.clientX-g0.x,dy=ev.clientY-g0.y;if(Math.abs(dx)+Math.abs(dy)>7)g0.moved=true;
+  if(g0.moved){follow=false;userMoved=true;const u=k();vb.x=g0.vb.x-dx*u;vb.y=g0.vb.y-dy*u;clampVb();g0.v.push([performance.now(),ev.clientX,ev.clientY]);if(g0.v.length>6)g0.v.shift();move()}});
+function glide(v){if(calm.matches||v.length<2)return;const a=v[0],b=v[v.length-1],dt=b[0]-a[0];if(dt<5||performance.now()-b[0]>60)return;let vx=(b[1]-a[1])/dt,vy=(b[2]-a[2])/dt;if(Math.hypot(vx,vy)<.15)return;let l=performance.now();
+  const st=()=>{const n=performance.now(),d=Math.min(40,n-l);l=n;const f=Math.exp(-d/220),u=k();vb.x-=vx*d*u;vb.y-=vy*d*u;vx*=f;vy*=f;clampVb();const on=Math.hypot(vx,vy)>.02;if(!on)full=true;paintNow();anim=on?requestAnimationFrame(st):0};anim=requestAnimationFrame(st)}
+function endPtr(ev){if(!ptrs.has(ev.pointerId))return;ptrs.delete(ev.pointerId);
+  if(ptrs.size==1&&g0&&g0.pinch){const [a]=[...ptrs.values()];g0={x:a[0],y:a[1],vb:{...vb},moved:true,v:[]};return}
+  if(ptrs.size)return;const g=g0;g0=null;if(!g)return;if(g.moved){if(g.v)glide(g.v);return}
+  const p=toMap(ev.clientX,ev.clientY);if(picking){setMyPos(...toLL(p[0],p[1]));return}
+  if(g.el){tapMarker(g.el._g);return}
+  const now=Date.now();if(now-lastTap<300){lastTap=0;zoomAt(.55,p[0],p[1],220);return}lastTap=now;tapMap(p[0],p[1])}
+box.addEventListener('pointerup',endPtr);box.addEventListener('pointercancel',ev=>{ptrs.delete(ev.pointerId);if(!ptrs.size)g0=null});
+box.addEventListener('wheel',ev=>{ev.preventDefault();const r=box.getBoundingClientRect();br={left:r.left,top:r.top};const p=toMap(ev.clientX,ev.clientY);zoomAt(ev.deltaY>0?1.18:.85,p[0],p[1])},{passive:false});
+mk.addEventListener('click',ev=>{if(ev.detail===0){const e=ev.target.closest('.pm');if(e)tapMarker(e._g)}});// Tastatur und VoiceOver
+function tapMarker(g){if(g.m.length==1){showPerson(g.m[0].p.id);return}
+  const xs=g.m.map(m=>m.x),ys=g.m.map(m=>m.y);if(Math.hypot(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))>12)fitTo(Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys),20);else showBunch(g.m.map(m=>m.p.id))}
+function segD(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l)):0;return Math.hypot(a[0]+t*dx-p[0],a[1]+t*dy-p[1])}
+for(const w of WY){const xs=w.p.map(p=>p[0]),ys=w.p.map(p=>p[1]);w.bb=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]}
+function wayAt(x,y,r,ok){let best=null,bd=r;for(const w of WY){if(x<w.bb[0]-bd||y<w.bb[1]-bd||x>w.bb[2]+bd||y>w.bb[3]+bd||ok&&!ok(w))continue;for(let j=1;j<w.p.length;j++){const d=segD([x,y],w.p[j-1],w.p[j]);if(d<bd){bd=d;best=w}}}return best}
+function tapMap(x,y){const u=k();let best=null,bd=22;const t=(d,f)=>{if(d<bd){bd=d;best=f}},px=(a,b)=>Math.hypot(a-x,b-y)/u;
+  t(px(HOTEL.x,HOTEL.y-22*u),()=>showPlace('HO'));if(layers.huts&&showHut(u))HUTS.forEach((h,i)=>t(px(h.x,h.y),()=>showHutCard(i)));
+  for(const id in P)if(id!='HO'&&(P[id].t=='v'||sel==id||showSt(u)))t(px(P[id].x,P[id].y),()=>showPlace(id));
+  if(best){best();return}const w=wayAt(x,y,16*u,w=>w.c!='free'||layers.free);if(w)showWay(w.i);else if(card)closeCard()}
+function sizeCanvas(){const W=box.clientWidth,H=innerHeight,q=Math.min(devicePixelRatio||1,2.5);if(cvM._w==W&&cvM._h==H&&dpr==q)return;dpr=q;for(const c of [cvR,cvM]){c._w=W;c._h=H;const w=W+2*OV,h=H+2*OV;c.width=Math.round(w*q);c.height=Math.round(h*q);c.style.width=w+'px';c.style.height=h+'px'}full=true;relKey=''}
+function measure(){const w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;const cx=vb.x+vb.w/2,cy=vb.y+vb.h/2,u=k();bw=w;bh=h;sizeCanvas();box.classList.toggle('tiny',h<240);if(!userMoved)homeView(0);else if(!anim)vb=clampVb({w:u*bw,x:cx-u*bw/2,y:cy-u*bh/2});move()}
 let follow=false;
-$('#zme').onclick=()=>{if(mine.la==null){if(!ART&&!gpsOn){startGps();return}showTab('gruppe');note('Setze zuerst deinen Standort.');return}const [x,y]=toXY(mine.la,mine.lo);follow=gpsOn;focusOn(x,y,240)};
+$('#zme').onclick=()=>{if(mine.la==null){if(!ART&&!gpsOn){startGps();return}startPick();return}const [x,y]=toXY(mine.la,mine.lo);follow=gpsOn;focusOn(x,y,240)};
 
 // Höhenprofil entlang einer Linienfolge [[pts,typ],...]
 function profile(parts){const Q=[];let acc=0;for(const [p,t] of parts)for(let j=0;j<p.length;j++){if(Q.length&&j)acc+=dist(p[j-1],p[j]);Q.push([acc,elev(p[j][0],p[j][1]),t])}
@@ -145,7 +218,7 @@ function profile(parts){const Q=[];let acc=0;for(const [p,t] of parts)for(let j=
 const stTxt=w=>{const s=status(w);return s=='open'?'<b class="st-open">● geöffnet</b>':s=='closed'?'<b class="st-closed">● geschlossen</b>':''};
 
 // Detail-Karten
-function setCard(html){$('#cardSlot').innerHTML=html;$('#scroll').scrollTop=0;const c=$('#cx');if(c)c.onclick=closeCard}
+function setCard(html){const el=$('#cardSlot');el.innerHTML=html;el._h=html;$('#scroll').scrollTop=0;const c=$('#cx');if(c)c.onclick=closeCard}
 function closeCard(){card=null;sel=null;selW=null;setCard('');drawLines();drawBase()}
 function waysAt(id){const p=P[id],R=p.t=='v'?450:220,up=[],down=[],seen=new Set();
   for(const w of WY){if(w.c=='lift'){if(dist(w.p[0],[p.x,p.y])<R)up.push(w);continue}if(w.c=='free'&&!layers.free)continue;
@@ -160,7 +233,7 @@ function showHotel(){sel='HO';selW=null;card={type:'n',id:'HO'};const d=mine.la!
   setCard(`<div class="card"><h2><span class="ico" style="background:var(--hotel)">${ICO.bed}</span>${esc(HOTEL.n)}<button class="x" id="cx" aria-label="Schließen">✕</button></h2><p>Unser Hotel · ${esc(HOTEL.adr)} · ${nf(P.HO.h)} m${d}</p>
   <div class="acts"><button data-a="to">${ICO.to}Hinfahren</button><button data-a="me">${ICO.pin}Ich bin hier</button><button data-a="meet">${ICO.flag}Treffpunkt</button><a class="actl" href="tel:${HOTEL.tel}">${ICO.phone}Anrufen</a></div></div>`);
   sizeNeedMap();drawLines();drawBase()}
-function showHut(i){const h=HUTS[i];sel=null;selW=null;card={type:'h',i};let d='';if(mine.la!=null){const m=dist(toXY(mine.la,mine.lo),[h.x,h.y]);d=' · '+(m<1000?Math.round(m/10)*10+' m':nf(m/1000,1)+' km')+' von dir'}
+function showHutCard(i){const h=HUTS[i];sel=null;selW=null;card={type:'h',i};let d='';if(mine.la!=null){const m=dist(toXY(mine.la,mine.lo),[h.x,h.y]);d=' · '+(m<1000?Math.round(m/10)*10+' m':nf(m/1000,1)+' km')+' von dir'}
   setCard(`<div class="card"><h2>${esc(h.n)}<button class="x" id="cx" aria-label="Schließen">✕</button></h2><p>${esc(h.d)} · ${nf(elev(h.x,h.y))} m${d}</p>
   <div class="acts"><button data-a="to">${ICO.to}Hinfahren</button><button data-a="me">${ICO.pin}Ich bin hier</button><button data-a="meet">${ICO.flag}Treffpunkt</button></div></div>`);
   sizeNeedMap();drawLines();drawBase()}
@@ -175,6 +248,19 @@ function showWay(i){const w=WY[i];sel=null;selW=i;card={type:'w',i};
   ${w.c=='lift'?'':profile([[w.p,w.c]])}
   <div class="acts" style="margin-top:8px"><button data-a="from" data-n="${pa}">${ICO.from}Start: ${esc(P[pa].n)}</button><button data-a="to" data-n="${pb}">${ICO.to}Ziel: ${esc(P[pb].n)}</button></div></div>`);
   sizeNeedMap();drawLines();drawBase()}
+// Person: wo, wie aktuell, wie weit, und was man tun kann
+const findP=id=>visiblePeople().find(p=>p.id==id);
+function personHtml(p){const st=pState(p),r=!p.self&&p.la!=null&&rel(p),out=p.la!=null&&!onMap(p);
+  return `<div class="card"><h2>${avatar(p)}<span style="flex:1">${esc(p.name)}${p.self?' (du)':''}</span><button class="x" id="cx" aria-label="Schließen">✕</button></h2>
+  <p>${p.la!=null?esc(where(p))+'<br>':''}${stBadge(p,st)}${r?r.d<60?' · bei dir':` · ${fmtD(r.d)} Luftlinie, Richtung ${r.dir}`:''}</p>
+  ${st=='old'?`<p>Das ist der letzte bekannte Standort. ${p.self?'Schalte GPS ein, um ihn zu aktualisieren.':ART||grpConn?esc(p.name)+' hat die App gerade nicht offen oder kein Netz.':'Du hast gerade keine Verbindung zur Gruppe.'}</p>`:''}
+  ${p.self?`<div class="acts"><button data-p="hotel">${ICO.to}Zum Hotel</button><button data-p="meet">${ICO.flag}Treffpunkt hier</button></div>`:p.la!=null&&!out?`<div class="acts"><button data-p="route">${ICO.to}Route dorthin</button><button data-p="meet">${ICO.flag}Treffpunkt hier</button><button data-p="zoom">${ICO.from}Auf der Karte</button></div>`:''}</div>`}
+function showPerson(id,zoom=true){const p=findP(id);if(!p)return;const had=sel||selW!=null;sel=null;selW=null;card={type:'p',id};setCard(personHtml(p));if(had){drawLines();drawBase()}if(p.la!=null&&onMap(p)&&zoom){const [x,y]=toXY(p.la,p.lo);sizeNeedMap(()=>focusOn(x,y,Math.min(vb.w,280)))}}
+function showBunch(ids){const ps=ids.map(findP).filter(Boolean);sel=null;selW=null;card={type:'b',ids};setCard(`<div class="card"><h2><span style="flex:1">${ps.length} Personen hier</span><button class="x" id="cx" aria-label="Schließen">✕</button></h2><p>${esc(where(ps[0]))}</p><div class="list plain" style="background:var(--card2)">${ps.map(p=>`<button class="item chev" data-pp="${esc(p.id)}">${avatar(p)}<span class="txt">${esc(p.name)}${p.self?' (du)':''}<span class="sub">${stBadge(p,pState(p))}</span></span></button>`).join('')}</div></div>`);sizeNeedMap()}
+$('#cardSlot').addEventListener('click',ev=>{const pp=ev.target.closest('[data-pp]');if(pp){showPerson(pp.dataset.pp);return}
+  const pa=ev.target.closest('[data-p]');if(!pa||!card||card.type!='p')return;const p=findP(card.id),a=pa.dataset.p;if(!p||p.la==null)return;
+  if(a=='hotel'){closeCard();$('#tHotel').click()}else if(a=='route'){closeCard();routeTo(p)}else if(a=='zoom'){const [x,y]=toXY(p.la,p.lo);sizeNeedMap(()=>focusOn(x,y,160))}
+  else if(a=='meet'){if(!me.name){closeCard();showTab('gruppe');return}closeCard();setMeet(p.self?'bei '+me.name:'bei '+p.name,p.la,p.lo);toast('Treffpunkt gesetzt')}});
 $('#cardSlot').addEventListener('click',ev=>{const sw=ev.target.closest('[data-sw]');if(sw){showWay(+sw.dataset.sw);return}
   const b=ev.target.closest('[data-a]');if(!b||!card)return;const a=b.dataset.a;
   let id,la,lo,name;if(card.type=='n'){id=card.id;la=P[id].la;lo=P[id].lo;name=P[id].n}else if(card.type=='h'){const h=HUTS[card.i];id=nearestPlace(h.x,h.y);la=h.la;lo=h.lo;name=h.n}else{id=b.dataset.n;la=P[id].la;lo=P[id].lo;name=P[id].n}
@@ -188,20 +274,20 @@ function searchIndex(){const r=[{k:'n',id:'HO',n:HOTEL.n,s:'Unser Hotel · Zürs
   HUTS.forEach((h,i)=>r.push({k:'h',id:i,n:h.n,s:'Hütte · '+h.d,c:'var(--hut)',i:ICO.hut}));
   const seen=new Set();for(const w of WY){if(!w.n&&!w.r)continue;const key=w.c+'|'+label(w)+'|'+w.r;if(seen.has(key))continue;seen.add(key);
     r.push({k:'w',id:w.i,n:label(w)+(w.r&&w.c!='lift'?' ('+w.r+')':''),s:(w.c=='lift'?(LT[w.l]||'Lift'):FL[w.c]),c:w.c=='lift'?'var(--lift)':COL[w.c],i:w.c=='lift'?ICO.lift:ICO.ski})}return r}
-const IDX=searchIndex();
+let IDX=null;
 $('#q').addEventListener('input',()=>{const q=norm($('#q').value.trim());if(!q){$('#results').innerHTML='';return}
-  const hits=IDX.filter(x=>norm(x.n).includes(q)||norm(x.s).includes(q)).sort((a,b)=>norm(a.n).indexOf(q)-norm(b.n).indexOf(q)).slice(0,10);
+  IDX=IDX||searchIndex();const hits=IDX.filter(x=>norm(x.n).includes(q)||norm(x.s).includes(q)).sort((a,b)=>norm(a.n).indexOf(q)-norm(b.n).indexOf(q)).slice(0,10);
   $('#results').innerHTML=hits.length?`<div class="list" style="margin:6px 0">${hits.map((x,j)=>`<button class="item chev" data-r="${j}"><span class="ico" style="background:${x.c}">${x.i}</span><span class="txt">${esc(x.n)}<span class="sub">${esc(x.s)}</span></span></button>`).join('')}</div>`:'<p class="foot">Nichts gefunden.</p>';
   $('#results')._h=hits});
 $('#results').onclick=ev=>{const b=ev.target.closest('[data-r]');if(!b)return;const x=$('#results')._h[+b.dataset.r];$('#q').value='';$('#results').innerHTML='';
-  if(x.k=='n'){showPlace(x.id);setTimeout(()=>focusOn(P[x.id].x,P[x.id].y,300),330)}else if(x.k=='h'){showHut(x.id);setTimeout(()=>focusOn(HUTS[x.id].x,HUTS[x.id].y,260),330)}else{showWay(x.id);setTimeout(()=>fitPts(WY[x.id].p),330)}};
+  if(x.k=='n'){showPlace(x.id);setTimeout(()=>focusOn(P[x.id].x,P[x.id].y,300),330)}else if(x.k=='h'){showHutCard(x.id);setTimeout(()=>focusOn(HUTS[x.id].x,HUTS[x.id].y,260),330)}else{showWay(x.id);setTimeout(()=>fitPts(WY[x.id].p),330)}};
 function fitPts(ps){const xs=ps.map(p=>p[0]),ys=ps.map(p=>p[1]);fitTo(Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys),50)}
 const LAY={huts:'Hütten',people:'Gruppe',tracks:'Spuren',free:'Freeride'};
 function drawLayers(){$('#layers').innerHTML=Object.keys(LAY).map(k=>`<button class="chip" data-l="${k}" aria-pressed="${!!layers[k]}">${layers[k]?'✓ ':''}${LAY[k]}</button>`).join('')}
 $('#layers').onclick=ev=>{const b=ev.target.closest('[data-l]');if(!b)return;layers[b.dataset.l]=!layers[b.dataset.l];store.set('layers',layers);drawLayers();drawAll()};
 
 // Sheet: stufenlos ziehbar, Größe je Tab gemerkt
-const DEF={heute:.7,karte:.34,route:.56,gruppe:.6,mehr:1,notfall:1};let frac=.5,sizes=store.get('sizes',{});
+const DEF={heute:.62,karte:.34,route:.56,gruppe:.6,mehr:1,notfall:1};let frac=.5,sizes=store.get('sizes',{});
 const avail=()=>innerHeight-($('nav').offsetHeight||56);
 function applyFrac(f){frac=Math.max(.16,Math.min(1,f));const h=frac>=.97?avail():Math.round(frac*innerHeight);document.documentElement.style.setProperty('--sheet',h+'px');$('#sheet').classList.toggle('full',frac>=.97)}
 const tabFrac=t=>sizes[t]??DEF[t];
@@ -263,15 +349,17 @@ const PRESETS=[
 {n:'Gipfelsammler',d:'Muggengrat und Trittkopf. Mit schwarzen Abschnitten.',w:['ZU','MG','ZU','TK','ZU'],al:{blue:1,red:1,black:1,route:0}},
 {n:'Oberlech gemütlich',d:'Breite blaue Hänge zwischen Lech, Oberlech und Kriegerhorn.',w:['LE','OL','KH','OL','SK','LE'],al:{blue:1,red:0,black:0,route:0}}];
 let presetRoutes=[];
+let presetsOk=false;
+function needPresets(){if(!presetsOk){presetsOk=true;drawPresets()}}
 function drawPresets(){presetRoutes=PRESETS.map(p=>multi(p.w,p.al));
   $('#presets').innerHTML=PRESETS.map((p,i)=>{const r=presetRoutes[i];if(!r)return `<div class="item"><span class="txt">${esc(p.n)}<span class="sub">Heute nicht möglich: Teile sind laut Live-Status geschlossen.</span></span></div>`;const s=summary(r);
   return `<button class="item chev" data-pr="${i}"><span class="txt">${esc(p.n)} ${[...s.kinds].map(t=>`<i class="dot d-${t}"></i>`).join(' ')}<span class="sub">${esc(p.d)}<br>${nf(s.m/1000,1)} km · ${nf(s.dn)} m bergab · ca. ${fmtMin(s.min)}</span></span></button>`}).join('')}
-function openPreset(i){$('#from').value='';$('#to').value='';if(!presetRoutes[i])return;showRoute(presetRoutes[i],PRESETS[i].n);setTimeout(()=>$('#routeOut').scrollIntoView({behavior:'smooth',block:'start'}),50)}
+function openPreset(i){needPresets();$('#from').value='';$('#to').value='';if(!presetRoutes[i]){toast('Heute nicht möglich: Teile sind geschlossen.');return}showRoute(presetRoutes[i],PRESETS[i].n);setTimeout(()=>$('#routeOut').scrollIntoView({behavior:'smooth',block:'start'}),50)}
 $('#presets').onclick=ev=>{const b=ev.target.closest('[data-pr]');if(b)openPreset(+b.dataset.pr)};
 
 // Hütten
 $('#huts').innerHTML=HUTS.map((h,i)=>`<button class="item chev" data-h="${i}"><span class="ico" style="background:var(--hut)">${ICO.hut}</span><span class="txt">${esc(h.n)}<span class="sub">${esc(h.d)} · ${nf(elev(h.x,h.y))} m</span></span><span class="val" data-hd="${i}"></span></button>`).join('');
-$('#huts').onclick=ev=>{const b=ev.target.closest('[data-h]');if(!b)return;const i=+b.dataset.h,h=HUTS[i];showHut(i);sizeNeedMap(()=>focusOn(h.x,h.y,260))};
+$('#huts').onclick=ev=>{const b=ev.target.closest('[data-h]');if(!b)return;const i=+b.dataset.h,h=HUTS[i];showHutCard(i);sizeNeedMap(()=>focusOn(h.x,h.y,260))};
 function hutDist(){for(const el of document.querySelectorAll('[data-hd]')){if(mine.la==null){el.textContent='';continue}const h=HUTS[+el.dataset.hd];const d=dist(toXY(mine.la,mine.lo),[h.x,h.y]);el.textContent=d<1000?Math.round(d/10)*10+' m':nf(d/1000,1)+' km'}}
 
 // Skitag-Statistik aus der Spur und dem Höhenmodell
@@ -292,47 +380,91 @@ const hm=d=>d.toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit',timeZo
 // Gruppe
 const DEMO=[{name:'Anna',color:'#ff2d55',r:0,o:0},{name:'Ben',color:'#34c759',r:1,o:.35},{name:'Clara',color:'#5856d6',r:4,o:.7}];
 let demoT=0;
-function along(r,f){const segs=[];let tot=0;for(const L of r){const p=L.p;for(let j=1;j<p.length;j++){const l=Math.hypot(p[j][0]-p[j-1][0],p[j][1]-p[j-1][1]);segs.push([p[j-1],p[j],l]);tot+=l}}
-  let d=f*tot;const tr=[];for(const [a,b,l] of segs){tr.push(a);if(d<=l){const t=l?d/l:0;const q=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];tr.push(q);return {q,tr}}d-=l}return {q:segs[segs.length-1][1],tr}}
-function demoPeople(){return DEMO.map((d,j)=>{const r=presetRoutes[d.r]||presetRoutes[1];if(!r)return null;const {q,tr}=along(r,(demoT/900+d.o)%1);const [la,lo]=toLL(q[0],q[1]);
-  return {id:'demo-'+d.name,name:d.name,color:d.color,la,lo,t:Date.now()-60000*(1+j*4),demo:true,tracks:{[today()]:tr.filter((_,i)=>i%4==0||i==tr.length-1).map(p=>toLL(p[0],p[1]))}}}).filter(Boolean)}
-function visiblePeople(){let ps=people.filter(p=>p.id!=me.id&&p.share);ps.unshift({...mine,id:me.id,name:me.name||'Ich',color:me.color,self:true});if(demo)ps=ps.concat(demoPeople());return ps}
-function nearWay(x,y){let best=null,bd=60;for(const w of WY){if(w.c=='free')continue;for(const q of w.p){const d=dist(q,[x,y]);if(d<bd){bd=d;best=w}}}return best}
-function where(p){if(p.la==null)return 'Noch kein Standort';const [x,y]=toXY(p.la,p.lo);const id=nearestPlace(x,y,k=>k!='HO');const d=dist([x,y],[P[id].x,P[id].y]);
-  if(d<200)return 'bei '+P[id].n+' · '+nf(elev(x,y))+' m';const w=nearWay(x,y);return (w?(w.c=='lift'?'im ':'auf ')+label(w)+' · ':'')+'nahe '+P[id].n+' · '+nf(elev(x,y))+' m'}
+function along(r,f){const segs=r._s||(r._s=[]);if(!segs.length){let tot=0;for(const L of r){const p=L.p;for(let j=1;j<p.length;j++){const l=Math.hypot(p[j][0]-p[j-1][0],p[j][1]-p[j-1][1]);segs.push([p[j-1],p[j],l]);tot+=l}}r._t=tot}
+  let d=f*r._t;const tr=[];for(const [a,b,l] of segs){tr.push(a);if(d<=l){const t=l?d/l:0;const q=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];tr.push(q);return {q,tr,hd:bearing(a,b)}}d-=l}return {q:segs[segs.length-1][1],tr,hd:0}}
+let demoC=null;
+function demoPeople(){if(demoC&&demoC.k==demoT&&Date.now()-demoC.t<20000)return demoC.v;needPresets();const v=DEMO.map((d,j)=>{const r=presetRoutes[d.r]||presetRoutes[1];if(!r)return null;const {q,tr,hd}=along(r,(demoT/900+d.o)%1);const [la,lo]=toLL(q[0],q[1]);
+  return {id:'demo-'+d.name,name:d.name,color:d.color,la,lo,hd:j==2?null:hd,sp:j==2?0:6,share:true,t:Date.now()-(j==2?25*6e4:60000*(j*2)),demo:true,tracks:{[today()]:tr.filter((_,i)=>i%4==0||i==tr.length-1).map(p=>toLL(p[0],p[1]))}}}).filter(Boolean);demoC={k:demoT,t:Date.now(),v};return v}
+// Alle, auch wer nicht teilt (dann ohne Standort)
+function visiblePeople(){let ps=people.filter(p=>p.id!=me.id&&(p.la!=null||Date.now()-p.t<7*864e5)&&Date.now()-p.t<7*864e5||p.id!=me.id&&!p.t);ps=[{...mine,id:me.id,name:me.name||'Ich',color:me.color,share,self:true},...ps];if(demo)ps=ps.concat(demoPeople());return ps}
+const LIVE_MS=10*6e4;
+const pState=p=>p.share===false&&!p.self?'off':p.la==null?'none':Date.now()-p.t<LIVE_MS&&(p.self||p.demo||ART||grpConn)?'live':'old';
+const ini=p=>[...(p.name||'?')][0].toUpperCase();
+const avatar=p=>`<span class="ico av ${pState(p)=='live'?'':'dim'}" style="background:${esc(p.color)}">${esc(ini(p))}</span>`;
+const stBadge=(p,st)=>st=='live'?`<b class="stl">● ${p.demo||!p.self&&Date.now()-p.t<9e4?'live':ago(p.t)}</b>`:st=='old'?`<span class="sto">zuletzt ${ago(p.t)}</span>`:st=='off'?'<span class="sto">Standort aus</span>':'<span class="sto">noch kein Standort</span>';
+function nearWay(x,y){return wayAt(x,y,6,w=>w.c!='free')}
+const wayName=w=>{const n=label(w);return w.c=='lift'?(/bahn|lift|jet/i.test(n)?n:'Lift '+n):/^(Piste|Skiroute|Skiweg|Verbindung)/.test(n)||/abfahrt/i.test(n)?n:(w.c=='route'?'Skiroute ':'Piste ')+n};
+// Ort in Klartext
+function where(p){if(p.la==null)return 'Noch kein Standort';const [x,y]=toXY(p.la,p.lo);
+  if(!onMap(p))return 'außerhalb des Skigebiets';
+  const h=' · '+nf(elev(x,y))+' m';if(dist([x,y],[HOTEL.x,HOTEL.y])<90)return 'am Hotel Ulli'+h;
+  const hut=HUTS.find(q=>dist([x,y],[q.x,q.y])<70);if(hut)return 'bei '+hut.n+h;
+  const id=nearestPlace(x,y,k=>k!='HO'),d=dist([x,y],[P[id].x,P[id].y]);const w=nearWay(x,y);
+  if(d<(w?120:250))return (P[id].t=='v'?'in ':'bei ')+P[id].n+h;
+  if(P[id].t=='v'&&d<500&&!w)return 'in '+P[id].n+h;
+  return (w?wayName(w)+', ':'')+'nahe '+P[id].n+h}
+const agoS=t=>{const m=Math.round((Date.now()-t)/6e4);return m<60?m+' Min.':m<1440?Math.round(m/60)+' Std.':'>1 Tag'};
 function ago(t){if(!t)return '';const m=Math.round((Date.now()-t)/60000);return m<1?'gerade eben':m<60?`vor ${m} Min.`:m<1440?`vor ${Math.round(m/60)} Std.`:'vor über einem Tag'}
-let shown=[];const note=t=>{$('#syncNote').textContent=t};
-function drawPeople(){const ps=visiblePeople();shown=ps;
-  $('#people').innerHTML=ps.map((p,i)=>{const r=!p.self&&rel(p);return `<div class="item pp"><button class="ppm" data-who="${i}"><span class="ico" style="background:${esc(p.color)};border-radius:50%">${esc((p.name||'?')[0].toUpperCase())}</span><span class="txt">${esc(p.name)}${p.self?' (du)':''}${p.demo?' · Demo':''}<span class="sub">${esc(where(p))}${p.la!=null?' · zuletzt '+ago(p.t):''}</span></span>${r?`<span class="ppd">${arrow(r.g)}<b>${fmtD(r.d)}</b><small>${r.dir}</small></span>`:''}</button>${!p.self&&p.la!=null?`<button class="ppr" data-rt="${i}" aria-label="Route zu ${esc(p.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h6a4 4 0 010 8h-2a4 4 0 000 8h6"/></svg><span>Route</span></button>`:''}</div>`}).join('');
-  $('#people').querySelectorAll('[data-rt]').forEach(b=>b.onclick=()=>routeTo(shown[+b.dataset.rt]));
-  const days=new Set([today()]);for(const p of ps)for(const d in (p.tracks||{}))if(/^\d{4}-\d\d-\d\d$/.test(d))days.add(d);
-  $('#day').innerHTML=[...days].sort().reverse().map(d=>`<option value="${d}">${d==today()?'Heute':new Date(d+'T12:00').toLocaleDateString('de',{weekday:'short',day:'numeric',month:'short'})}</option>`).join('');$('#day').value=day;
-  const st=dayStats((mine.tracks||{})[day]||[]);
-  $('#myStats').innerHTML=`<div><b>${nf(st.m/1000,1)} km</b><span>bergab gefahren</span></div><div><b>${nf(st.dn)} m</b><span>Tiefenmeter</span></div><div><b>${st.runs} / ${st.lifts}</b><span>Abfahrten / Lifte</span></div>`;
-  if(mine.la!=null){$('#sosPos').textContent=where(mine);$('#sosCoord').textContent=`${mine.la.toFixed(5)}° N, ${mine.lo.toFixed(5)}° O · ${gpsOn?'GPS':'gesetzt'} ${ago(mine.t)}${mine.acc&&gpsOn?' · ±'+Math.round(mine.acc)+' m':''}`}
-  $('#meVal').textContent=me.name;$('#shareSw').checked=share;$('#demoSw').checked=demo;
-  if(meet){$('#meetSlot').innerHTML=`<div class="meet">${ICO.flag}<span style="flex:1"><b>Treffpunkt: ${esc(meet.name)}</b><span>von ${esc(meet.by)} · ${ago(meet.t)}</span></span><button id="meetGo">Route</button><button id="meetDel" aria-label="Treffpunkt entfernen">✕</button></div>${meetEtas()}`;
-    $('#meetGo').onclick=()=>{const [x,y]=toXY(meet.la,meet.lo);if(mine.la!=null){$('#from').value=nearestPlace(...toXY(mine.la,mine.lo))}$('#to').value=nearestPlace(x,y);showTab('route');calc()};
-    $('#meetDel').onclick=()=>setMeet(null)}else $('#meetSlot').innerHTML='';
-  hutDist();drawToday()}
+const note=t=>{$('#syncNote').textContent=t};
+// Teilen-Status: immer sichtbar, ein Tipp zum Starten oder Stoppen
+let gpsState='off';
+function shareInfo(){if(!me.name)return {c:'',t:'Du bist noch nicht dabei',s:'Name und Farbe wählen',b:'Los',a:'setup'};
+  if(!ART&&!grp)return {c:'',t:'Noch keine Skigruppe',s:'Gründen oder per Link beitreten',b:'Start',a:'group'};
+  if(!share)return {c:'off',t:'Du teilst nichts',s:'Die anderen sehen dich nicht',b:'Teilen',a:'on'};
+  if(ART)return mine.la==null?{c:'',t:'Noch kein Standort',s:'Tippe auf die Karte, wo du bist',b:'Setzen',a:'pick'}:{c:'on',t:'Dein Standort ist sichtbar',s:'gesetzt '+ago(mine.t),b:'Stoppen',a:'off'};
+  if(gpsState=='denied')return {c:'bad',t:'Kein Zugriff auf den Standort',s:'In den Handy-Einstellungen für den Browser erlauben',b:'Nochmal',a:'gps'};
+  if(!gpsOn)return mine.la!=null&&Date.now()-mine.t<LIVE_MS?{c:'on',t:'Dein Standort ist sichtbar',s:'von Hand gesetzt '+ago(mine.t),b:'GPS an',a:'gps'}:{c:'',t:'Dein GPS ist aus',s:'Einschalten, damit dich die anderen live sehen',b:'Ein',a:'gps'};
+  if(gpsState!='ok')return {c:'wait',t:gpsState=='weak'?'GPS-Signal ist ungenau':'Suche GPS-Signal …',s:'Im Freien klappt es am besten',b:'Stoppen',a:'off'};
+  if(!grpConn)return {c:'wait',t:navigator.onLine?'Verbinde mit der Gruppe …':'Kein Netz',s:'Dein Standort wird danach gesendet',b:'Stoppen',a:'off'};
+  return {c:'on',t:'Du teilst live',s:'solange die App offen ist',b:'Stoppen',a:'off'}}
+function setShare(v){share=v;store.set('share',share);saveMine(true);drawPeople();drawDyn();toast(v?'Dein Standort wird geteilt':ART||grpConn?'Teilen gestoppt':'Gestoppt. Die anderen sehen es, sobald du Netz hast')}
+function shareAct(a){if(a=='setup'){showTab('gruppe');showSetup()}else if(a=='group')showTab('gruppe');else if(a=='on'){setShare(true);if(!ART&&!gpsOn)startGps()}else if(a=='off')setShare(false);else if(a=='pick')startPick();else if(a=='gps')startGps()}
+const ORDER={live:0,old:1,off:2,none:3};
+function whoHtml(max){const i=shareInfo(),all=visiblePeople().filter(p=>!p.self).map(p=>({p,st:pState(p),r:rel(p)})).sort((a,b)=>ORDER[a.st]-ORDER[b.st]||(a.r&&b.r?a.r.d-b.r.d:0)||b.p.t-a.p.t),ps=all.slice(0,max);
+  return `<div class="item shr ${i.c}"><span class="ico av" style="background:${esc(me.color)}">${esc(ini(me.name?me:{name:'Ich'}))}</span><span class="txt">${i.t}<span class="sub">${mine.la!=null&&i.c=='on'?esc(where(mine))+' · ':''}${i.s}</span></span><button class="mini" data-sh="${i.a}">${i.b}</button></div>`+
+  ps.map(({p,st,r})=>`<button class="item who s-${st}" data-who="${esc(p.id)}">${avatar(p)}<span class="txt">${esc(p.name)}${p.demo?' · Demo':''}<span class="sub">${p.la!=null?esc(where(p)):st=='off'?'teilt den Standort nicht':'noch kein Standort'}</span><span class="sub">${stBadge(p,st)}${st=='live'&&p.sp>1.5?' · in Bewegung':''}</span></span>${r&&onMap(p)?`<span class="ppd">${r.d<60?'<b>bei dir</b>':arrow(r.g)+`<b>${fmtD(r.d)}</b>`}</span>`:''}</button>`).join('')+
+  (all.length>max?`<button class="item" data-who="*"><span class="txt" style="color:var(--tint)">Alle ${all.length} anzeigen</span></button>`:'')+
+  (!all.length&&me.name&&(ART||grp)?`<div class="item"><span class="txt sub">Noch niemand sonst in der Gruppe. Lade deine Freunde ein.</span></div>`:'')}
+const setHtml=(el,h)=>{if(el._h!==h){el._h=h;el.innerHTML=h}};
+document.addEventListener('click',ev=>{const s=ev.target.closest('[data-sh]');if(s){shareAct(s.dataset.sh);return}const w=ev.target.closest('[data-who]');if(!w)return;if(w.dataset.who=='*')showTab('gruppe');else showPerson(w.dataset.who)});
+// Nur zeichnen, was gerade zu sehen ist
+function drawPeople(){
+  if(tab=='heute')drawToday();
+  if(tab=='gruppe'){setHtml($('#people'),whoHtml(99));drawMeet($('#meetSlot'));drawDays()}
+  if(tab=='notfall'&&mine.la!=null){$('#sosPos').textContent=where(mine);$('#sosCoord').textContent=`${mine.la.toFixed(5)}° N, ${mine.lo.toFixed(5)}° O · ${gpsOn?'GPS':'gesetzt'} ${ago(mine.t)}${mine.acc&&gpsOn?' · ±'+Math.round(mine.acc)+' m':''}`}
+  if(tab=='mehr'){hutDist();$('#meVal').textContent=me.name}
+  if(card&&card.type=='p'){const p=findP(card.id);if(p){const h=personHtml(p),el=$('#cardSlot');if(el._h!=h){el._h=h;el.innerHTML=h;$('#cx').onclick=closeCard}}else closeCard()}
+  $('#shareSw').checked=share;$('#demoSw').checked=demo}
+function drawDays(){const ps=visiblePeople(),days=new Set([today()]);for(const p of ps)for(const d in (p.tracks||{}))if(/^\d{4}-\d\d-\d\d$/.test(d))days.add(d);
+  setHtml($('#day'),[...days].sort().reverse().map(d=>`<option value="${d}">${d==today()?'Heute':new Date(d+'T12:00').toLocaleDateString('de',{weekday:'short',day:'numeric',month:'short'})}</option>`).join(''));if(!days.has(day))day=today();$('#day').value=day;
+  const st=statsOf(day);setHtml($('#myStats'),`<div><b>${nf(st.m/1000,1)} km</b><span>bergab gefahren</span></div><div><b>${nf(st.dn)} m</b><span>Tiefenmeter</span></div><div><b>${st.runs} / ${st.lifts}</b><span>Abfahrten / Lifte</span></div>`)}
+function drawMeet(el){if(!meet){setHtml(el,'');return}setHtml(el,`<div class="meet">${ICO.flag}<span style="flex:1"><b>Treffpunkt: ${esc(meet.name)}</b><span>von ${esc(meet.by)} · ${ago(meet.t)}</span></span><button data-mt="go">Route</button><button data-mt="del" aria-label="Treffpunkt entfernen">✕</button></div>${meetEtas()}`)}
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-mt]');if(!b||!meet)return;if(b.dataset.mt=='del'){setMeet(null);return}routeTo(meet)});
+let statC={};function statsOf(d){const tr=(mine.tracks||{})[d]||[],l=tr[tr.length-1],key=d+tr.length+(l?l[2]:'');if(statC.key!=key)statC={key,v:dayStats(tr)};return statC.v}
 function drawToday(){const now=new Date();$('#dateLine').textContent=now.toLocaleDateString('de-AT',{weekday:'long',day:'numeric',month:'long'})+' · Zürs am Arlberg';
   const hr=now.getHours();$('#hello').textContent=(hr<11?'Guten Morgen':hr<17?'Servus':'Guten Abend')+(me.name?', '+me.name:'')+'!';
-  const st=dayStats((mine.tracks||{})[today()]||[]);$('#hKm').textContent=nf(st.m/1000,1)+' km';$('#hDn').textContent=nf(st.dn)+' m';$('#hRuns').textContent=st.runs;$('#hLifts').textContent=st.lifts;$('#hTop').textContent=st.top?nf(st.top)+' m':'–';
-  const [up,dn]=sun(now,P.ZU.la,P.ZU.lo);$('#sunRange').textContent=hm(up)+' – '+hm(dn);const left=dn-now;$('#sunLeft').textContent=left>0&&now>up?`noch ${Math.floor(left/36e5)} h ${Math.round(left%36e5/6e4)} min Tageslicht`:now<up?'Sonnenaufgang heute '+hm(up):'Die Sonne ist untergegangen';
-  const others=visiblePeople().filter(p=>!p.self&&p.la!=null&&Date.now()-p.t<3*3600e3).length;$('#gCount').textContent=others+' am Berg';{const fr=visiblePeople().filter(p=>!p.self&&p.la!=null&&Date.now()-p.t<3*3600e3).map(p=>[p,rel(p)]).filter(x=>x[1]).sort((a,b)=>a[1].d-b[1].d)[0];$('#gMeet').textContent=meet?'Treffpunkt: '+meet.name:fr?`Nächste: ${fr[0].name}, ${fmtD(fr[1].d)} ${fr[1].dir}`:'Kein Treffpunkt gesetzt'}drawLastLift();
-  $('#hotelDist').textContent=mine.la!=null?fmtD(dist(toXY(mine.la,mine.lo),[HOTEL.x,HOTEL.y]))+' Luftlinie · Route':'Zürs 264 · Route berechnen';
-  $('#welcome').innerHTML=me.name?'':`<div class="welcome"><span style="flex:1"><b>Willkommen in Zürs!</b><span>Name und Farbe wählen, dann sieht dich deine Gruppe auf der Karte.</span></span><button class="btn" id="goSetup">Los</button></div>`;
-  const gs=$('#goSetup');if(gs)gs.onclick=()=>showTab('gruppe')}
-$('#people').onclick=ev=>{const b=ev.target.closest('[data-who]');if(!b)return;const p=shown[+b.dataset.who];if(p&&p.la!=null){const [x,y]=toXY(p.la,p.lo);sizeNeedMap(()=>focusOn(x,y,260))}};
-$('#focusAll').onclick=()=>{const ps=visiblePeople().filter(p=>p.la!=null);sizeNeedMap(()=>{if(!ps.length){fitAll();return}const q=ps.map(p=>toXY(p.la,p.lo));fitTo(Math.min(...q.map(a=>a[0])),Math.min(...q.map(a=>a[1])),Math.max(...q.map(a=>a[0])),Math.max(...q.map(a=>a[1])),80)})};
-$('#focusMe').onclick=()=>$('#zme').click();
-let saving=false,again=false,lastPub=0,pubT=0;
+  const st=statsOf(today());$('#hKm').textContent=nf(st.m/1000,1)+' km';$('#hDn').textContent=nf(st.dn)+' m';$('#hRuns').textContent=st.runs;$('#hLifts').textContent=st.lifts;$('#hTop').textContent=st.top?nf(st.top)+' m':'–';$('#hero').classList.toggle('zero',!st.m&&!st.lifts);
+  const [up,dn]=sun(now,P.ZU.la,P.ZU.lo);$('#sunRange').textContent='Sonne '+hm(up)+' – '+hm(dn);const left=dn-now;$('#sunLeft').textContent=left>0&&now>up?`noch ${Math.floor(left/36e5)} h ${Math.floor(left%36e5/6e4)} min hell`:now<up?'Sonnenaufgang heute '+hm(up):'Die Sonne ist untergegangen';
+  setHtml($('#whoList'),whoHtml(5));drawMeet($('#meetToday'));drawLastLift();
+  {const d=mine.la!=null&&onMap(mine)?dist(toXY(mine.la,mine.lo),[HOTEL.x,HOTEL.y]):null;$('#hotelDist').textContent=d==null?'Zürs 264 · Route berechnen':d<90?'Du bist da':fmtD(d)+' Luftlinie · Route'};
+  }
+const showAll=()=>{const ps=visiblePeople().filter(p=>p.la!=null&&onMap(p)&&Date.now()-p.t<18*3600e3);sizeNeedMap(()=>{if(!ps.length){fitAll();return}const q=ps.map(p=>toXY(p.la,p.lo));fitTo(Math.min(...q.map(a=>a[0])),Math.min(...q.map(a=>a[1])),Math.max(...q.map(a=>a[0])),Math.max(...q.map(a=>a[1])),80)})};
+$('#focusAll').onclick=showAll;$('#allToday').onclick=showAll;
+let saving=false,again=false,lastPub=0,pubT=0,pubPos=null,lastTr=0,trN=-1,storeT=0;
 // Für die Gruppe: heutige Spur plus zwei Vortage, ausgedünnt
-function sharedTracks(){const out={};const ks=Object.keys(mine.tracks||{}).sort().slice(-3);for(const d of ks){let tr=mine.tracks[d];if(tr.length>300){const s=tr.length/300;tr=Array.from({length:300},(_,i)=>tr[Math.floor(i*s)]).concat([tr[tr.length-1]])}out[d]=tr.map(q=>[q[0],q[1],q[2]||0])}return out}
-async function saveMine(force){store.set('mine',mine);if(!db)return;
-  {const iv=saver()?60000:15000;if(!force&&Date.now()-lastPub<iv){clearTimeout(pubT);pubT=setTimeout(()=>saveMine(true),iv-(Date.now()-lastPub));return}}
-  if(saving){again=true;return}saving=true;lastPub=Date.now();
-  try{await db.doc('crew/'+me.id).set({name:me.name||'Ohne Name',color:me.color,la:share?mine.la:null,lo:share?mine.lo:null,t:mine.t||0,share,tracks:share?(ART?(mine.tracks||{}):sharedTracks()):{}});if(ART)note('✓ Für die Gruppe sichtbar'+(share?'':' (Standort verborgen)'))}
+function sharedTracks(){const out={};const ks=Object.keys(mine.tracks||{}).sort().slice(-3);for(const d of ks){let tr=mine.tracks[d];const N=d==today()?300:120;if(tr.length>N){const s=tr.length/N;tr=Array.from({length:N},(_,i)=>tr[Math.floor(i*s)]).concat([tr[tr.length-1]])}out[d]=tr.map(q=>[q[0],q[1],q[2]||0])}return out}
+function flushMine(){clearTimeout(storeT);storeT=0;store.set('mine',mine)}
+const keepMine=()=>{if(!storeT)storeT=setTimeout(flushMine,15000)};
+addEventListener('pagehide',()=>{if(storeT)flushMine()});
+async function saveMine(force){force?flushMine():keepMine();if(!db)return;
+  if(!force){const iv=saver()?60000:15000,mv=pubPos&&mine.la!=null?dist(toXY(pubPos[0],pubPos[1]),toXY(mine.la,mine.lo)):1e9;
+    if(mv<25&&Date.now()-lastPub<(saver()?300000:150000))return;// steht: nur ab und zu ein Lebenszeichen
+    if(Date.now()-lastPub<iv){if(!pubT)pubT=setTimeout(()=>{pubT=0;saveMine(true)},iv-(Date.now()-lastPub));return}}
+  clearTimeout(pubT);pubT=0;if(saving){again=true;return}saving=true;lastPub=Date.now();pubPos=mine.la!=null?[mine.la,mine.lo]:null;
+  const o={name:me.name||'Ohne Name',color:me.color,la:share?mine.la:null,lo:share?mine.lo:null,t:mine.t||0,share};if(share&&mine.hd!=null)o.hd=mine.hd;if(share&&mine.sp!=null)o.sp=mine.sp;if(ART)o.tracks=share?(mine.tracks||{}):{};
+  try{await db.doc('crew/'+me.id).set(o);
+    if(!ART){const n=share?((mine.tracks||{})[today()]||[]).length:0;if(!share?trN!=0:n!=trN&&Date.now()-lastTr>300000){trN=n;lastTr=share?Date.now():0;await db.doc('crewtrack/'+me.id).set(share?{tracks:sharedTracks()}:null)}}
+    if(ART)note('✓ Für die Gruppe sichtbar'+(share?'':' (Standort verborgen)'))}
   catch(e){note(e&&e.code=='invalid_argument'?'Nur Leserechte: Bitte Timo, dich als Mitwirkenden einzuladen.':'Senden fehlgeschlagen. Es wird beim nächsten Standort erneut versucht.')}
   saving=false;if(again){again=false;saveMine(true)}}
 function addTrackPoint(la,lo,force){const d=today();mine.tracks=mine.tracks||{};const tr=mine.tracks[d]||(mine.tracks[d]=[]);const last=tr[tr.length-1];
@@ -340,13 +472,13 @@ function addTrackPoint(la,lo,force){const d=today();mine.tracks=mine.tracks||{};
   if(!last||last[0]!=la||last[1]!=lo)tr.push([la,lo,Date.now()]);if(tr.length>3000)tr.splice(0,tr.length-3000);
   const keys=Object.keys(mine.tracks).sort();while(keys.length>14)delete mine.tracks[keys.shift()]}
 function setMyPos(la,lo){picking=false;$('#hint').classList.remove('on');la=+la.toFixed(5);lo=+lo.toFixed(5);addTrackPoint(la,lo,true);
-  mine.la=la;mine.lo=lo;mine.t=Date.now();mine.acc=null;day=today();saveMine(true);drawPeople();drawDyn();toast('Standort gesetzt: '+where(mine))}
+  mine.la=la;mine.lo=lo;mine.t=Date.now();mine.acc=null;mine.hd=null;mine.sp=null;day=today();saveMine(true);drawPeople();drawDyn();toast('Standort gesetzt: '+where(mine))}
 async function setMeet(name,la,lo){meet=name?{name,la,lo,by:me.name,t:Date.now()}:null;drawPeople();drawDyn();if(!db)return;
   try{await db.doc('crewmeta/meet').set(meet?{...meet}:{name:null})}catch(e){note('Treffpunkt konnte nicht geteilt werden.')}}
 function startPick(){if(!me.name){showTab('gruppe');return}if(gpsOn&&mine.la!=null){const [x,y]=toXY(mine.la,mine.lo);focusOn(x,y,240);toast('GPS ist an: '+where(mine));return}picking=true;$('#hint').querySelector('span').textContent='Tippe, wo du gerade bist';$('#hint').classList.add('on');if(frac>.5)applyFrac(.3)}
-$('#setPos').onclick=startPick;$('#qPos').onclick=startPick;
+$('#setPos').onclick=startPick;$('#qPos').onclick=()=>!ART&&!gpsOn?startGps():startPick();
 $('#hintX').onclick=()=>{picking=false;$('#hint').classList.remove('on')};
-$('#shareSw').onchange=ev=>{share=ev.target.checked;store.set('share',share);saveMine(true)};
+$('#shareSw').onchange=ev=>setShare(ev.target.checked);
 $('#demoSw').onchange=ev=>{demo=ev.target.checked;store.set('demo2',demo);drawPeople();drawDyn();drawChat()};
 $('#day').onchange=ev=>{day=ev.target.value;drawPeople();drawDyn()};
 let clearArm=0;$('#clearDay').onclick=ev=>{const b=ev.currentTarget.querySelector('.txt');if(Date.now()-clearArm>4000){clearArm=Date.now();b.textContent='Wirklich löschen? Nochmal tippen';return}
@@ -375,25 +507,34 @@ let lastTab='heute';$('#sosBack').onclick=()=>showTab(lastTab);
 $('#tHotel').querySelector('.ico').innerHTML=ICO.bed;
 $('#tHotel').onclick=()=>{$('#to').value='HO';if(mine.la!=null)$('#from').value=nearestPlace(...toXY(mine.la,mine.lo),k=>k!='HO');showTab('route');calc();if(mine.la==null)toast('Wähle oben, wo du gerade bist')};
 $('#sosBtn').onclick=()=>showTab('notfall');$('#qSos').onclick=()=>showTab('notfall');
-$('#qRoute').onclick=()=>showTab('route');$('#qRing').onclick=()=>{showTab('route');openPreset(0)};$('#tGroup').onclick=()=>showTab('gruppe');
+$('#qRoute').onclick=()=>showTab('route');$('#qRing').onclick=()=>{showTab('route');openPreset(0)};
 let tt=0;function toast(t){const h=$('#hint');h.querySelector('span').textContent=t;h.querySelector('button').hidden=true;h.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>{if(!picking){h.classList.remove('on')}h.querySelector('span').textContent='Tippe, wo du gerade bist';h.querySelector('button').hidden=false},2400)}
 
 // ===== GPS (nur in der installierten App) =====
 let gpsOn=false,watch=null;
+const gpsOpt=()=>({enableHighAccuracy:!saver(),maximumAge:saver()?30000:5000,timeout:30000});
+function setGps(st,txt){gpsState=st;$('#gpsSub').textContent=txt;if(tab=='heute'||tab=='gruppe')drawPeople()}
+function gpsErr(err){if(err.code==1){stopGps(true);setGps('denied','Kein Zugriff: in den Einstellungen Ortungsdienste für den Browser erlauben')}else if(Date.now()-(mine.t||0)>60000)setGps('search','Kein GPS-Signal, versuche weiter …')}
+function watchGps(){if(watch!=null)navigator.geolocation.clearWatch(watch);watch=navigator.geolocation.watchPosition(onPos,gpsErr,gpsOpt())}
 function startGps(){if(ART||!navigator.geolocation){toast('GPS geht nur in der installierten App.');return}
   if(!me.name){showTab('gruppe');showSetup();return}
-  gpsOn=true;store.set('gps',true);$('#gpsSw').checked=true;$('#gpsSub').textContent='Suche GPS-Signal …';follow=true;
-  watch=navigator.geolocation.watchPosition(onPos,err=>{$('#gpsSub').textContent=err.code==1?'Kein Zugriff: in den Einstellungen Ortungsdienste für den Browser erlauben':'Kein GPS-Signal, versuche weiter …';if(err.code==1)stopGps(true)},{enableHighAccuracy:!saver(),maximumAge:saver()?30000:5000,timeout:30000})}
-function stopGps(keepMsg){gpsOn=false;store.set('gps',false);$('#gpsSw').checked=false;if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;if(!keepMsg)$('#gpsSub').textContent='Aus: Standort per Tipp auf die Karte';drawDyn()}
-function onPos(pos){const c=pos.coords;if(c.accuracy>250){$('#gpsSub').textContent='Ungenaues Signal (±'+Math.round(c.accuracy)+' m) …';return}
-  const la=+c.latitude.toFixed(5),lo=+c.longitude.toFixed(5);const moved=mine.la==null?1e9:dist(toXY(mine.la,mine.lo),toXY(la,lo));
-  mine.la=la;mine.lo=lo;mine.t=Date.now();mine.acc=c.accuracy;if(c.accuracy<60)addTrackPoint(la,lo);day=today();
-  $('#gpsSub').textContent='Live · ±'+Math.round(c.accuracy)+' m · '+where(mine);
-  saveMine(moved>150);if(follow&&!g0){const [x,y]=toXY(la,lo);if(x<vb.x+vb.w*.2||x>vb.x+vb.w*.8||y<vb.y+vb.h*.2||y>vb.y+vb.h*.8){vb.x=x-vb.w/2;vb.y=y-vb.h/2;clampVb();setVb();soon()}}
-  drawDyn();if(tab=='gruppe'||tab=='notfall')drawPeople();else if(tab=='heute')drawToday()}
+  gpsOn=true;store.set('gps',true);$('#gpsSw').checked=true;setGps('search','Suche GPS-Signal …');follow=true;watchGps()}
+function stopGps(keepMsg){gpsOn=false;store.set('gps',false);$('#gpsSw').checked=false;if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;mine.hd=null;mine.sp=null;if(!keepMsg)setGps('off','Aus: Standort per Tipp auf die Karte');drawDyn()}
+let lastUi=0;
+function onPos(pos){if(!gpsOn)return;const c=pos.coords;if(c.accuracy>250){if(Date.now()-(mine.t||0)>60000||gpsState!='ok')setGps('weak','Ungenaues Signal (±'+Math.round(c.accuracy)+' m) …');return}
+  const la=+c.latitude.toFixed(5),lo=+c.longitude.toFixed(5),old=mine.la==null?null:toXY(mine.la,mine.lo),now=toXY(la,lo),mv=old?dist(old,now):0,dt=(Date.now()-(mine.t||0))/1000;
+  const first=gpsState!='ok';mine.sp=c.speed!=null&&c.speed>=0?+c.speed.toFixed(1):dt>0&&dt<60?+(mv/dt).toFixed(1):0;
+  if(mine.sp>1.5&&c.heading!=null&&!isNaN(c.heading))mine.hd=Math.round(c.heading);else if(old&&mv>15&&mine.sp>1.5)mine.hd=Math.round(bearing(old,now));else if(mine.sp<=1.5)mine.hd=null;
+  mine.la=la;mine.lo=lo;mine.t=Date.now();mine.acc=c.accuracy;if(c.accuracy<60)addTrackPoint(la,lo);
+  gpsState='ok';saveMine(first);
+  if(follow&&!g0&&!anim){const [x,y]=now;if(onMap(mine)&&(x<vb.x+vb.w*.2||x>vb.x+vb.w*.8||y<vb.y+vb.h*.2||y>vb.y+vb.h*.8)){const w=limW(Math.min(vb.w,userMoved?vb.w:420));fly({x:x-w/2,y:y-w*asp()/2,w})}}
+  if(document.visibilityState=='hidden')return;
+  if(first||mv>3||Date.now()-lastUi>5000){lastUi=Date.now();$('#gpsSub').textContent='Live · ±'+Math.round(c.accuracy)+' m · '+where(mine);drawDyn();drawPeople()}}
+// Steht jemand still, meldet sich das GPS oft nicht: dann aktiv nachfragen
+setInterval(()=>{if(gpsOn&&document.visibilityState=='visible'&&Date.now()-mine.t>120000)navigator.geolocation.getCurrentPosition(onPos,()=>{},gpsOpt())},60000);
 $('#gpsSw').onchange=ev=>{ev.target.checked?startGps():stopGps()};
 if(ART){$('#gpsRow').hidden=true;$('#gpsFoot').textContent='In Claude darf diese Seite kein GPS lesen. Tippe auf „Ich bin hier“ und dann auf die Karte. Echtes GPS gibt es in der installierbaren App.'}
-else{$('#gpsFoot').textContent='GPS läuft, solange die App offen ist. Auf dem iPhone pausiert es bei gesperrtem Bildschirm oder im Hintergrund.';if(store.get('gps',false))startGps();else $('#gpsSub').textContent='Aus: Standort per Tipp auf die Karte'}
+else{$('#gpsFoot').textContent='GPS läuft, solange die App offen ist. Auf dem iPhone pausiert es bei gesperrtem Bildschirm oder im Hintergrund.';$('#gpsSub').textContent='Aus: Standort per Tipp auf die Karte'}
 $('#qPosT').textContent=ART?'Ich bin hier':'Mein Standort';
 
 // ===== Live-Infos: Lifte, Pisten, Lawinen, Wetter =====
@@ -427,9 +568,10 @@ async function loadLive(){if(ART)return;const L={t:Date.now(),lifts:{},slopes:{}
   if(!ok){drawLive(true);return}
   if(!L.cnt&&LIVE&&LIVE.cnt){L.hours=LIVE.hours;L.lifts=LIVE.lifts;L.slopes=LIVE.slopes;L.cnt=LIVE.cnt;L.tl=LIVE.tl||LIVE.t}else L.tl=L.t;
   if(!L.av&&LIVE)L.av=LIVE.av;if(!L.wx&&LIVE)L.wx=LIVE.wx;if(!L.cams&&LIVE)L.cams=LIVE.cams;if(!L.snow&&LIVE)L.snow=LIVE.snow;
-  LIVE=L;store.set('live',LIVE);drawLive();drawFilters();drawPresets();drawAll();if(tab=='route'&&route.length)calc()}
+  liveFail=false;LIVE=L;store.set('live',LIVE);etaC.clear();llC=null;drawLive();drawFilters();presetsOk=false;demoC=null;if(tab=='route')needPresets();drawAll();if(tab=='route'&&route.length)calc()}
 function elTxt(el){return el.lowerBound?'über '+(el.lowerBound=='treeline'?'der Waldgrenze':el.lowerBound+' m'):el.upperBound?'unter '+(el.upperBound=='treeline'?'der Waldgrenze':el.upperBound+' m'):'alle Höhen'}
-function drawLive(failed){const el=$('#live');
+let liveDirty=false,liveFail=false;
+function drawLive(failed){if(failed)liveFail=true;failed=liveFail;if(tab!='heute'){liveDirty=true;return}liveDirty=false;const el=$('#live');
   if(ART){el.innerHTML=`<a class="lv" href="${APP_URL}" style="display:block"><h3>Live-Infos</h3><div style="margin-top:4px">Geöffnete Lifte und Pisten, Lawinenwarnstufe und Wetter gibt es live in der installierbaren App.</div><div style="color:var(--tint);font-weight:600;margin-top:6px">App öffnen ›</div></a>
     <div class="list"><a class="item chev" target="_blank" rel="noopener" href="https://www.skiarlberg.at/de/live-infos/anlagen"><span class="txt">Lifte und Pisten<span class="sub">Ski Arlberg</span></span></a><a class="item chev" target="_blank" rel="noopener" href="https://www.skiarlberg.at/de/live-infos/schnee-lawinenwarnbericht"><span class="txt">Schnee und Lawinen<span class="sub">Schnee- und Lawinenwarnbericht</span></span></a><a class="item chev" target="_blank" rel="noopener" href="https://www.skiarlberg.at/de/live-infos/wetterbericht"><span class="txt">Wetter<span class="sub">Wetterbericht Arlberg</span></span></a><a class="item chev" target="_blank" rel="noopener" href="https://www.skiarlberg.at/de/live-infos/webcams"><span class="txt">Webcams<span class="sub">Zürs, Lech, St. Anton, Stuben</span></span></a></div>`;
     $('#liveFoot').textContent='Seiten in Claude dürfen keine Daten von außen laden.';$('#liveRe').hidden=true;return}
@@ -451,10 +593,11 @@ function drawLive(failed){const el=$('#live');
      <div class="bigv">${mt!=null?Math.round(mt*100):(L.snow?L.snow[0].hs:'–')} cm<small>am Berg${mz!=null?' · '+Math.round(mz*100)+' cm im Ort':''}</small></div>
      <div class="snow">${rows.map(row).join('')}${(L.snow||[]).map(row).join('')}</div>
      <div class="sub" style="color:var(--mute);font-size:13px;margin-top:6px">Gemessen an Stationen des Lawinenwarndienstes Tirol rund um St. Anton (+ = Neuschnee 24 h). Zürs und Trittkopf aus dem Wettermodell.</div></div>`}}
-  {const CL=L.cams&&L.cams.length?L.cams:CAMS0;camList=CL;const bust=Math.floor(Date.now()/6e5);s+=`<div class="lv"><h3>Webcams<span>${CL.length} Kameras</span></h3><div class="cams">${CL.map((c,i)=>`<button data-cam="${i}"><img alt="" referrerpolicy="no-referrer" decoding="async" src="${esc(camUrl(c.tb||c.img,bust))}" data-alt="${esc(camUrl(c.tb&&c.tb!=c.img?c.img:(c.alt||''),bust))}"><span>${esc(c.n)}</span></button>`).join('')}</div><p class="sub" id="camErr" hidden style="color:var(--mute);font-size:13px;margin:6px 0 0">Einige Bilder laden gerade nicht. <button class="lnk" id="camRe">Nochmal versuchen</button></p></div>`}
+  {const CL=L.cams&&L.cams.length?L.cams:CAMS0;camList=CL;const bust=Math.floor(Date.now()/6e5);s+=`<div class="lv"><h3>Webcams<span>${CL.length} Kameras</span></h3><div class="cams">${CL.map((c,i)=>`<button data-cam="${i}"><img alt="" referrerpolicy="no-referrer" decoding="async" data-src="${esc(camUrl(c.tb||c.img,bust))}" data-alt="${esc(camUrl(c.tb&&c.tb!=c.img?c.img:(c.alt||''),bust))}"><span>${esc(c.n)}</span></button>`).join('')}</div><p class="sub" id="camErr" hidden style="color:var(--mute);font-size:13px;margin:6px 0 0">Einige Bilder laden gerade nicht. <button class="lnk" id="camRe">Nochmal versuchen</button></p></div>`}
   el.innerHTML=s||'<div class="lv">Keine Live-Daten.</div>';
   el.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>openCam(+b.dataset.cam));
   el.querySelectorAll('.cams img').forEach(im=>{im.onerror=()=>{const a=im.dataset.alt;if(a&&im.src!=a){im.dataset.alt='';im.src=a;return}im.parentNode.classList.add('err');const e=$('#camErr');if(e)e.hidden=false}});
+  const cbx=el.querySelector('.cams');if(camIO)camIO.disconnect();if(cbx){const go=()=>cbx.querySelectorAll('img[data-src]').forEach(im=>{im.src=im.dataset.src;im.removeAttribute('data-src')});if('IntersectionObserver' in window){camIO=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){camIO.disconnect();go()}},{root:$('#scroll'),rootMargin:'300px'});camIO.observe(cbx)}else go()}
   const cr=$('#camRe');if(cr)cr.onclick=()=>drawLive();
   $('#liveFoot').textContent=(navigator.onLine?'':'Offline: letzter Stand, Webcams brauchen Netz. ')+'Quellen: Ski Arlberg, Lawinenwarndienste Vorarlberg und Tirol, Open-Meteo, feratel, Panomax, foto-webcam.eu.';
   const lb=$('#lvLifts');if(lb)lb.onclick=()=>{showTab('karte')}}
@@ -462,7 +605,7 @@ const FT=id=>({n:'',img:`https://wtvpict.feratel.com/picture/37/${id}.jpeg?dcsde
 const FW=n=>({img:`https://www.foto-webcam.eu/webcam/${n}/current/720.jpg`,tb:`https://www.foto-webcam.eu/webcam/${n}/current/400.jpg`,link:`https://www.foto-webcam.eu/webcam/${n}/`});
 const CAMS0=[['Seekopf, Zürs',FT(5813)],['Trittkopf, Zürs',FT(5811)],['Rüfikopf, Lech',FW('ruefikopf')],['Oberlech, Lech',FT(5812)],['Zug, Lech',FT(5814)],['Flühen, Lech',FT(5810)],['Kriegerhorn, Lech',{img:'https://panodata.panomax.com/cams/982/preview_og.jpg',link:'https://kriegerhorn.skiarlberg.at/'}],['Stuben am Arlberg',FW('stuben')],['Albona, Stuben',FT(5840)],['Valluga, St. Anton',FT(5690)],['Galzig, St. Anton',FT(5691)],['Gampen, St. Anton',FT(5692)],['Rendl, St. Anton',FT(5694)],['St. Christoph',FT(5695)]].map(([n,c])=>({...c,n}));
 const camUrl=(u,b)=>u?u+(u.includes('?')?'&':'?')+'_='+b:'';
-let camList=[];
+let camList=[],camIO=null;
 function openCam(i){const c=camList[i];if(!c)return;const o=document.createElement('div');o.className='camv';const src=c.img.replace('/current/720.jpg','/current/1200.jpg')+(c.img.includes('?')?'&':'?')+'_='+Date.now();
   o.innerHTML=`<div class="camb"><img alt="${esc(c.n)}" referrerpolicy="no-referrer" src="${esc(src)}" onerror="if(!this.dataset.r){this.dataset.r=1;this.src='${esc(c.img)}'}else{this.alt='Bild gerade nicht erreichbar';}"><div class="camf"><b>${esc(c.n)}</b><a href="${esc(c.link)}" target="_blank" rel="noopener">Live-Seite ›</a><button aria-label="Schließen">✕</button></div></div>`;
   o.onclick=ev=>{if(ev.target==o||ev.target.closest('button'))o.remove()};document.body.appendChild(o)}
@@ -478,22 +621,32 @@ async function mqttGroup(secret){
   const key=await crypto.subtle.importKey('raw',await hash(raw),'AES-GCM',false,['encrypt','decrypt']);
   const topic='zskiapp/v1/'+[...(await hash('topic:'+secret))].slice(0,16).map(b=>b.toString(16).padStart(2,'0')).join('');
   if(!window.mqtt)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='lib/mqtt.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
-  const state=new Map(),subs=[],pend=new Map();let conn=0;
-  const emit=()=>{for(const f of subs)f()};
+  const state=new Map(),subs=[],unsent=new Set(),dirty=new Set();let keepT=0,emitT=0,closed=false;
+  // letzter Stand vom Gerät, damit auch ohne Netz etwas zu sehen ist
+  {const s=store.get('gstate',null);if(s&&s.topic==topic){for(const [p,o] of s.e||[])state.set(p,o);for(const p of s.u||[])if(state.has(p))unsent.add(p)}}
+  const keep=()=>{if(closed)return;if(!keepT)keepT=setTimeout(()=>{keepT=0;if(closed)return;const e=[...state].filter(([p])=>!p.startsWith('crewtrack/'));const ch=e.filter(([p])=>p.startsWith('crewchat/')).sort((a,b)=>b[1]._u-a[1]._u).slice(40).map(x=>x[0]);const drop=new Set(ch);store.set('gstate',{topic,e:e.filter(([p])=>!drop.has(p)),u:[...unsent].filter(p=>!p.startsWith('crewtrack/'))})},2000)};
+  const emit=path=>{dirty.add(path.split('/')[0]);if(!emitT)emitT=setTimeout(()=>{emitT=0;const d=new Set(dirty);dirty.clear();if(!closed)for(const s of subs)if(d.has(s.pre))s.f()},60);keep()};
   const onMsg=async(t,buf)=>{try{if(!buf||!buf.length)return;const a=new Uint8Array(buf);const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(0,12)},key,a.slice(12));const o=JSON.parse(new TextDecoder().decode(pt));
-    const path=t.slice(topic.length+1);const cur=state.get(path);if(!cur||o._u>=cur._u){state.set(path,o);emit()}}catch(e){}};
-  const clients=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'].map(u=>{const c=mqtt.connect(u,{clientId:'zs_'+Math.random().toString(36).slice(2,12),clean:true,keepalive:30,reconnectPeriod:4000,connectTimeout:10000});
-    c.on('connect',()=>{conn++;c.subscribe(topic+'/#',{qos:1});for(const [p,m] of pend)c.publish(topic+'/'+p,m,{qos:1,retain:true});pend.clear();status()});c.on('close',()=>{if(c._was)conn--;c._was=false;status()});c.on('connect',()=>c._was=true);c.on('message',onMsg);return c});
-  const status=()=>{grpConn=clients.filter(c=>c.connected).length;drawGroupCard()};
-  async function put(path,v){const o={v,_u:Date.now()};state.set(path,o);emit();const iv=crypto.getRandomValues(new Uint8Array(12));const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(o))));
-    const msg=new Uint8Array(12+ct.length);msg.set(iv);msg.set(ct,12);let sent=0;for(const c of clients)if(c.connected){c.publish(topic+'/'+path,msg,{qos:1,retain:true});sent++}if(!sent)pend.set(path,msg)}
+    const path=t.slice(topic.length+1);const cur=state.get(path);if(!cur||o._u>cur._u){state.set(path,o);unsent.delete(path);emit(path)}}catch(e){}};
+  const seal=async o=>{const iv=crypto.getRandomValues(new Uint8Array(12));const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(o))));const msg=new Uint8Array(12+ct.length);msg.set(iv);msg.set(ct,12);return msg};
+  // jeder Server hat seine eigene Warteschlange, sonst behält einer den alten Stand
+  const pub=(c,path,msg)=>{if(!c.connected){c._q.set(path,msg);return}c.publish(topic+'/'+path,msg,{qos:1,retain:true},e=>{if(!e){unsent.delete(path);keep()}})};
+  const clients=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'].map(u=>{const c=mqtt.connect(u,{clientId:'zs_'+Math.random().toString(36).slice(2,12),clean:true,keepalive:30,reconnectPeriod:4000,connectTimeout:10000});c._q=new Map();
+    c.on('connect',()=>{c.subscribe(topic+'/#',{qos:1});const q=[...c._q];c._q.clear();for(const [p,m] of q)pub(c,p,m);status()});c.on('close',()=>status());c.on('error',()=>{});c.on('message',onMsg);return c});
+  let was=-1;const status=()=>{if(closed)return;const n=clients.filter(c=>c.connected).length;if(n==was)return;was=n;grpConn=n;drawGroupCard();syncText();drawPeople()};
+  for(const p of unsent)seal(state.get(p)).then(m=>clients.forEach(c=>pub(c,p,m)));
+  async function put(path,v){const o={v,_u:Math.max(Date.now(),((state.get(path)||{})._u||0)+1)};state.set(path,o);unsent.add(path);emit(path);const msg=await seal(o);for(const c of clients)pub(c,path,msg)}
   const docs=pre=>[...state].filter(([p,o])=>p.startsWith(pre+'/')&&o.v&&typeof o.v=='object').map(([p,o])=>({id:p.slice(pre.length+1),exists:true,data:()=>o.v}));
-  const coll=name=>({onSnapshot(cb){const f=()=>cb({docs:docs(name),metadata:{fromCache:false}});subs.push(f);f()},orderBy(){return this},limit(){return this},
+  const coll=name=>({onSnapshot(cb){const f=()=>cb({docs:docs(name),metadata:{fromCache:false}});subs.push({pre:name,f});f()},orderBy(){return this},limit(){return this},
     add(v){return put(name+'/'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),v)}});
-  return {collection:coll,doc:path=>({set:v=>put(path,v),onSnapshot(cb){const f=()=>{const o=state.get(path);cb({exists:!!(o&&o.v),data:()=>o&&o.v})};subs.push(f);f()}}),close(){clients.forEach(c=>c.end(true))}}}
+  return {collection:coll,doc:path=>({set:v=>put(path,v),onSnapshot(cb){const f=()=>{const o=state.get(path);cb({exists:!!(o&&o.v),data:()=>o&&o.v})};subs.push({pre:path.split('/')[0],f});f()}}),wake(){for(const c of clients)if(!c.connected)try{c.reconnect()}catch(e){}},
+    close(){closed=true;clearTimeout(keepT);clients.forEach(c=>c.end(true))}}}
 let grpConn=0;
+function syncText(){if(ART||!grp)return;const o=people.filter(p=>p.id!=me.id).length;note(grpConn?`● Verbunden · ${o} ${o==1?'weitere Person':'weitere Personen'}`:'Kein Netz: Du siehst den letzten bekannten Stand.')}
 function drawGroupCard(){const el=$('#grpCard');
-  if(ART){el.innerHTML=`<div class="card"><h2>Freunde einladen</h2><p>Hier in Claude brauchen Freunde Zugriff auf diese Seite. Einfacher: die App öffnen und einen Einladungslink schicken. Dort gibt es auch echtes GPS.</p><a class="btn" href="${APP_URL}">App öffnen</a></div>`;return}
+  if(ART){$('#grpEnd').appendChild(el);el.innerHTML=`<div class="card"><h2>Freunde einladen</h2><p>Hier in Claude brauchen Freunde Zugriff auf diese Seite. Einfacher: die App öffnen und einen Einladungslink schicken. Dort gibt es auch echtes GPS.</p><a class="btn" href="${APP_URL}">App öffnen</a></div>`;return}
+  const pill=el.querySelector('.pill');if(grp&&pill&&el._k==grp.k){pill.className='pill '+(grpConn?'ok':'bad');pill.textContent=grpConn?'verbunden':navigator.onLine?'verbinde …':'offline';return}
+  el._k=grp?grp.k:null;$(grp?'#grpEnd':'#grpTop').appendChild(el);
   if(!grp){el.innerHTML=`<div class="card"><h2>Deine Skigruppe</h2><p>Gründe eine Gruppe und schick den Link per WhatsApp. Wer ihn öffnet, ist dabei: ohne Konto, Positionen und Chat verschlüsselt.</p>
     <button class="btn" id="gNew">Neue Gruppe gründen</button><div class="join"><input id="gLink" placeholder="Einladungslink einfügen" aria-label="Einladungslink"><button id="gJoin">Beitreten</button></div></div>`;
     $('#gNew').onclick=()=>{if(!me.name){showSetup();return}joinGroup(b64u.enc(crypto.getRandomValues(new Uint8Array(18))))};
@@ -505,18 +658,24 @@ function drawGroupCard(){const el=$('#grpCard');
   $('#gCopy').onclick=async()=>{try{await navigator.clipboard.writeText(inviteUrl());toast('Einladungslink kopiert')}catch(e){$('#gQrBox').innerHTML=`<p class="linkbox">${esc(inviteUrl())}</p>`}};
   $('#gQr').onclick=async()=>{const b=$('#gQrBox');if(b.innerHTML){b.innerHTML='';return}try{if(!window.qrcode)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='lib/qrcode.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});const q=qrcode(0,'M');q.addData(inviteUrl());q.make();b.innerHTML=`<div class="qr">${q.createSvgTag({cellSize:4,margin:2,scalable:true})}</div><p class="linkbox">Mit der Kamera scannen, dann in Safari öffnen.</p>`}catch(e){b.innerHTML=`<p class="linkbox">${esc(inviteUrl())}</p>`}};
   let arm=0;$('#gLeave').onclick=ev=>{if(Date.now()-arm>4000){arm=Date.now();ev.target.textContent='Wirklich verlassen? Nochmal tippen';return}leaveGroup()}}
-async function joinGroup(k){if(db&&db.close)db.close();grp={k};store.set('grp',grp);people=[];meet=null;chat=[];drawGroupCard();await connectGroup();toast('Du bist in der Gruppe');saveMine(true)}
-function leaveGroup(){if(db&&db.close)db.close();db=null;grp=null;store.set('grp',null);people=[];meet=null;chat=[];drawGroupCard();drawPeople();drawDyn();drawChat();note('Keine Gruppe. Gründe eine oder tritt per Link bei.')}
+// Beim Verlassen den eigenen Standort aus der Gruppe löschen
+async function quitGroup(){const d=db;db=null;clearTimeout(pubT);pubT=0;grpConn=0;people=[];meet=null;chat=[];store.set('gstate',null);if(!d||!d.close)return;
+  try{await d.doc('crew/'+me.id).set(null);await d.doc('crewtrack/'+me.id).set(null)}catch(e){}setTimeout(()=>{d.close();store.set('gstate',null)},1500);await new Promise(r=>setTimeout(r,1600))}
+async function joinGroup(k){if(db)await quitGroup();grp={k};store.set('grp',grp);people=[];meet=null;chat=[];trN=-1;lastTr=0;drawGroupCard();await connectGroup();toast('Du bist in der Gruppe');saveMine(true);drawPeople()}
+async function leaveGroup(){const on=grpConn;grp=null;store.set('grp',null);const q=quitGroup();drawGroupCard();drawPeople();drawDyn();drawChat();note('Keine Gruppe. Gründe eine oder tritt per Link bei.');toast(on?'Gruppe verlassen, dein Standort ist gelöscht':'Gruppe verlassen. Ohne Netz bleibt dein letzter Standort dort sichtbar');await q}
 
 // Gemeinsame Daten: in Claude die Artifact-Datenbank, sonst die verschlüsselte Gruppe
-function wire(){const num=v=>typeof v=='number'&&isFinite(v)?v:null;const timer=setTimeout(()=>note('Gruppe noch nicht erreichbar. Netz prüfen.'),12000);
+let trk={},seenPeople=false;
+function wire(){trk={};const num=v=>typeof v=='number'&&isFinite(v)?v:null;const timer=setTimeout(()=>{if(ART||!grpConn)note('Gruppe noch nicht erreichbar. Netz prüfen.')},12000);
   db.collection('crew').onSnapshot(snap=>{if(!snap.metadata.fromCache)clearTimeout(timer);
     people=snap.docs.filter(d=>d.exists).map(d=>{const v=d.data()||{};const tracks={};
       if(v.tracks&&typeof v.tracks=='object')for(const k in v.tracks)if(/^\d{4}-\d\d-\d\d$/.test(k)&&Array.isArray(v.tracks[k]))tracks[k]=v.tracks[k].filter(q=>Array.isArray(q)&&num(q[0])!=null&&num(q[1])!=null).slice(-3000);
-      return {id:d.id,name:String(v.name||'?').slice(0,20),color:/^#[0-9a-f]{6}$/i.test(v.color)?v.color:'#8e8e93',la:num(v.la),lo:num(v.lo),t:num(v.t)||0,share:v.share!==false,tracks}});
+      const hd=num(v.hd),sp=num(v.sp);return {id:d.id,hd,sp,name:String(v.name||'?').slice(0,20),color:/^#[0-9a-f]{6}$/i.test(v.color)?v.color:'#8e8e93',la:num(v.la),lo:num(v.lo),t:num(v.t)||0,share:v.share!==false,tracks:Object.keys(tracks).length?tracks:trk[d.id]||{}}});
     const srv=people.find(p=>p.id==me.id);if(ART&&srv&&srv.t>(mine.t||0)&&srv.la!=null){mine={la:srv.la,lo:srv.lo,t:srv.t,tracks:srv.tracks};store.set('mine',mine)}
-    const o=people.filter(p=>p.id!=me.id).length;note(`● Live verbunden · ${o} ${o==1?'weitere Person':'weitere Personen'}`);drawPeople();drawDyn()},
+    const o=people.filter(p=>p.id!=me.id).length;if(ART)note(`● Live verbunden · ${o} ${o==1?'weitere Person':'weitere Personen'}`);else syncText();const f=!seenPeople&&o>0;if(f)seenPeople=true;drawPeople();drawDyn();if(f)homeView(400)},
     ()=>{clearTimeout(timer);note('Verbindung zur Gruppe getrennt. Seite später neu öffnen.')});
+  if(!ART)db.collection('crewtrack').onSnapshot(snap=>{trk={};for(const d of snap.docs){const v=d.data()||{},o={};if(v.tracks&&typeof v.tracks=='object')for(const k in v.tracks)if(/^\d{4}-\d\d-\d\d$/.test(k)&&Array.isArray(v.tracks[k]))o[k]=v.tracks[k].filter(q=>Array.isArray(q)&&num(q[0])!=null&&num(q[1])!=null).slice(-600);trk[d.id]=o}
+    for(const p of people)if(trk[p.id]&&p.share)p.tracks=trk[p.id];drawDyn();if(tab=='gruppe')drawDays()},()=>{});
   db.doc('crewmeta/meet').onSnapshot(d=>{const v=d.exists?d.data():null;const la=v&&num(v.la),lo=v&&num(v.lo);meet=v&&v.name&&la!=null&&lo!=null?{name:String(v.name).slice(0,40),by:String(v.by||'').slice(0,20),la,lo,t:num(v.t)||0}:null;drawPeople();drawDyn()},()=>{});
   db.collection('crewchat').orderBy('t','desc').limit(40).onSnapshot(snap=>{chat=snap.docs.filter(d=>d.exists).map(d=>{const v=d.data()||{};return {by:String(v.by||'?').slice(0,20),color:/^#[0-9a-f]{6}$/i.test(v.color)?v.color:'#8e8e93',text:String(v.text||'').slice(0,200),t:num(v.t)||0,uid:String(v.uid||'')}}).sort((a,b)=>b.t-a.t).slice(0,60);drawChat()},()=>{})}
 async function connectGroup(){try{db=await mqttGroup(grp.k);wire();note('Verbinde mit der Gruppe …')}catch(e){db=null;note('Gruppe konnte nicht verbunden werden. Später erneut öffnen.')}}
@@ -526,9 +685,10 @@ const DIRS=['N','NO','O','SO','S','SW','W','NW'];
 function bearing(a,b){const dx=b[0]-a[0],dy=b[1]-a[1];return (Math.atan2(dx,-dy)*180/Math.PI+360)%360}
 const arrow=deg=>`<svg class="dir" viewBox="0 0 24 24" style="transform:rotate(${Math.round(deg)}deg)"><path d="M12 3l6 16-6-4-6 4z" fill="currentColor"/></svg>`;
 function rel(p){if(mine.la==null||p.la==null)return null;const a=toXY(mine.la,mine.lo),b=toXY(p.la,p.lo);const d=dist(a,b),g=bearing(a,b);return {d,g,dir:DIRS[Math.round(g/45)%8]}}
-function etaMin(fromLL,toLL){const a=nearestPlace(...toXY(...fromLL)),b=nearestPlace(...toXY(...toLL));if(a==b)return 3;
-  const r=ENG.route(a,b,{blue:1,red:1,black:0,route:0},closedFn())||ENG.route(a,b,ALL,closedFn());if(!r)return null;return r.reduce((s,L)=>s+L.min,0)}
-function routeTo(p){const a=mine.la!=null?nearestPlace(...toXY(mine.la,mine.lo),k=>k!='HO'):'';const b=nearestPlace(...toXY(p.la,p.lo),k=>k!='HO');$('#from').value=a;$('#to').value=b;showTab('route');calc();if(!a)toast('Wähle oben, wo du gerade bist')}
+const etaC=new Map();
+function etaMin(fromLL,toLL){const a=nearestPlace(...toXY(...fromLL)),b=nearestPlace(...toXY(...toLL));if(a==b)return 3;const key=a+b;if(etaC.has(key))return etaC.get(key);const v=etaCalc(a,b);etaC.set(key,v);return v}
+function etaCalc(a,b){const r=ENG.route(a,b,{blue:1,red:1,black:0,route:0},closedFn())||ENG.route(a,b,ALL,closedFn());if(!r)return null;return r.reduce((s,L)=>s+L.min,0)}
+function routeTo(p){if(!onMap(p)){toast('Das liegt außerhalb des Skigebiets.');return}const a=mine.la!=null?nearestPlace(...toXY(mine.la,mine.lo),k=>k!='HO'):'';const b=nearestPlace(...toXY(p.la,p.lo),k=>k!='HO');$('#from').value=a;$('#to').value=b;showTab('route');calc();if(!a)toast('Wähle oben, wo du gerade bist')}
 // Liftzeiten
 const DEF_CLOSE='16:30';
 function liftClose(w){const h=LIVE&&LIVE.hours&&LIVE.hours[lnorm(w.n||'')];return h||null}
@@ -538,24 +698,25 @@ function lastLift(){if(mine.la==null)return null;const a=nearestPlace(...toXY(mi
   const al={...allow};const r=ENG.route(a,'HO',al,closedFn())||ENG.route(a,'HO',ALL,closedFn());if(!r)return {none:true};
   const legs=mergeLegs(r);let t=0,slack=Infinity,crit=null;for(const L of legs){if(L.t=='lift'){const w=WY[L.w[0]];const c=(w&&liftClose(w))||DEF_CLOSE;const s=(hmToDate(c)-Date.now())/6e4-t;if(s<slack){slack=s;crit={n:L.n||'Lift',c,est:!(w&&liftClose(w))}}}t+=L.min}
   if(!crit)return {nolift:true,min:t};return {slack,crit,min:t,leave:new Date(Date.now()+Math.max(0,slack)*6e4)}}
-let warned=0;
+let warned=0,llC=null;
+function lastLiftC(){const key=(mine.la==null?'':nearestPlace(...toXY(mine.la,mine.lo)))+Math.floor(Date.now()/6e4)+JSON.stringify(allow)+onlyOpen;if(!llC||llC.key!=key)llC={key,v:lastLift()};return llC.v}
 function drawLastLift(){const el=$('#lastLift');if(!el)return;const h=new Date().getHours();
-  if(mine.la==null){el.innerHTML=h>=12&&h<17?`<button class="ll" id="llPos"><b>Letzter Lift zurück nach Zürs</b><span>Standort einschalten, dann rechne ich, wann du spätestens losmusst.</span></button>`:'';const b=$('#llPos');if(b)b.onclick=()=>ART?startPick():startGps();return}
-  const r=lastLift();if(!r||r.home||h<10||h>=18){el.innerHTML='';return}
+  if(mine.la==null){setHtml(el,'');return}
+  if(!onMap(mine)){setHtml(el,'');return}const r=lastLiftC();if(!r||r.home||h<10||h>=18){setHtml(el,'');return}
   let cls='',txt='';if(r.none){cls='bad';txt='Kein Weg über Lifte gefunden. Notfalls mit dem Skibus.'}
   else if(r.nolift){txt=`Du kommst ohne Lift zum Hotel, ca. ${fmtMin(r.min)}`}
-  else if(r.slack<0){cls='bad';txt=`${esc(r.crit.n)} ist schon zu (${r.crit.c}). Nimm den Skibus oder frag an der Talstation.`}
+  else if(r.slack<0){cls='bad';txt=(Date.now()>hmToDate(r.crit.c)?`${esc(r.crit.n)} ist seit ${r.crit.c} zu.`:`${esc(r.crit.n)} schließt um ${r.crit.c}${r.crit.est?' (geschätzt)':''}, das schaffst du voraussichtlich nicht mehr.`)+' Nimm den Skibus oder frag an der Talstation.'}
   else{cls=r.slack<30?'bad':r.slack<75?'warn':'';txt=`Spätestens um <b>${hm(r.leave)}</b> losfahren. ${esc(r.crit.n)} schließt um ${r.crit.c}${r.crit.est?' (geschätzt)':''}. Weg zum Hotel ca. ${fmtMin(r.min)}`;
     if(r.slack<30&&Date.now()-warned>20*6e4){warned=Date.now();toast('Jetzt Richtung Hotel aufbrechen!');try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}}
-  el.innerHTML=`<button class="ll ${cls}" id="llGo"><b>Letzter Lift zurück nach Zürs</b><span>${txt}</span><i>Route zum Hotel ›</i></button>`;$('#llGo').onclick=()=>$('#tHotel').click()}
+  setHtml(el,`<button class="ll ${cls}" id="llGo"><b>Letzter Lift zurück nach Zürs</b><span>${txt}</span><i>Route zum Hotel ›</i></button>`);$('#llGo').onclick=()=>$('#tHotel').click()}
 // Treffpunkt: Ankunftszeit pro Person
-function meetEtas(){if(!meet)return '';const ps=visiblePeople().filter(p=>p.la!=null&&Date.now()-p.t<3*3600e3);if(!ps.length)return '';
+function meetEtas(){if(!meet)return '';const ps=visiblePeople().filter(p=>p.la!=null&&onMap(p)&&Date.now()-p.t<3600e3);if(!ps.length)return '';
   return `<div class="eta">${ps.map(p=>{const m=dist(toXY(p.la,p.lo),toXY(meet.la,meet.lo))<150?0:etaMin([p.la,p.lo],[meet.la,meet.lo]);
     return `<div><i style="background:${esc(p.color)}">${esc((p.name||'?')[0].toUpperCase())}</i><span>${esc(p.self?'Du':p.name)}</span><b>${m==null?'–':m==0?'ist da':'ca. '+fmtMin(m)+' · '+hm(new Date(Date.now()+m*6e4))}</b></div>`}).join('')}</div>`}
 // Tagesrückblick als Bild
 async function recapImage(){const tr=(mine.tracks||{})[day]||[];const st=dayStats(tr);if(tr.length<2){toast('Für diesen Tag gibt es noch keine Spur.');return}
   const W=1080,H=1350,MH=900,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
-  const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src='relief.jpg'});
+  const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src='relief.webp'});
   const P=tr.map(q=>toXY(q[0],q[1]));let x0=Math.min(...P.map(p=>p[0])),x1=Math.max(...P.map(p=>p[0])),y0=Math.min(...P.map(p=>p[1])),y1=Math.max(...P.map(p=>p[1]));
   let w=Math.max(x1-x0,120)*1.35,h=Math.max(y1-y0,120)*1.35;if(h/w>MH/W)w=h*W/MH;else h=w*MH/W;const cx=(x0+x1)/2,cy=(y0+y1)/2;let sx=cx-w/2,sy=cy-h/2;
   const kx=img.naturalWidth/D.W,ky=img.naturalHeight/D.H;g.fillStyle='#eef3fb';g.fillRect(0,0,W,H);g.drawImage(img,sx*kx,sy*ky,w*kx,h*ky,0,0,W,MH);
@@ -584,7 +745,7 @@ applyGlove();
 let saveMan=store.get('saver',false),batLow=false;
 const saver=()=>saveMan||batLow;
 function applySaver(){$('#saverSw').checked=saveMan;$('#saverSub').textContent=batLow&&!saveMan?'Automatisch an: Akku unter 30 %':saveMan?'An: GPS gröber, Position nur jede Minute senden':'Schaltet sich bei unter 30 % Akku selbst ein (Android)';
-  if(gpsOn&&watch!=null){navigator.geolocation.clearWatch(watch);watch=navigator.geolocation.watchPosition(onPos,()=>{},{enableHighAccuracy:!saver(),maximumAge:saver()?30000:5000,timeout:30000})}}
+  if(gpsOn&&watch!=null)watchGps()}
 $('#saverSw').onchange=ev=>{saveMan=ev.target.checked;store.set('saver',saveMan);applySaver()};
 if(navigator.getBattery)navigator.getBattery().then(b=>{const f=()=>{const was=batLow;batLow=b.level<.3&&!b.charging;if(was!=batLow){applySaver();if(batLow)toast('Akku unter 30 %: Akku-Sparmodus an')}};b.addEventListener('levelchange',f);b.addEventListener('chargingchange',f);f()}).catch(()=>{});
 applySaver();
@@ -615,14 +776,14 @@ setInterval(()=>{if(tab=='heute')drawLastLift()},60000);
 
 // Tabs
 function showTab(t){if(card&&t!=tab)closeCard();if(t=='notfall'&&tab!='notfall')lastTab=tab;const was=tab;tab=t;document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id=='p-'+t));document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.p==t));
-  if(t=='gruppe'){if(!me.name)showSetup();else{$('#setup').hidden=true;$('#groupMain').hidden=false}drawPeople();drawChat();drawGroupCard()}
-  if(t=='heute')drawToday();
-  $('#scroll').scrollTop=0;applyFrac(tabFrac(t));if(was=='route'||t=='route')drawLines();drawBase();drawDyn()}
+  if(t=='route')needPresets();if(t=='gruppe'){if(!me.name)showSetup();else{$('#setup').hidden=true;$('#groupMain').hidden=false}drawChat();drawGroupCard()}
+  drawPeople();if(t=='heute'&&liveDirty)drawLive();
+  $('#scroll').scrollTop=0;applyFrac(tabFrac(t));if(was=='route'||t=='route')drawLines();drawDyn()}
 $('#nav').onclick=ev=>{const b=ev.target.closest('[data-p]');if(b)showTab(b.dataset.p)};
 
 // Offline und Installation
 function offlineUI(){const off=!navigator.onLine;$('#offl').classList.toggle('on',off);$('#offl').textContent=off?'Offline'+(LIVE?' · Live-Stand '+hm(new Date(LIVE.t)):''):''}
-addEventListener('online',()=>{offlineUI();loadLive()});addEventListener('offline',offlineUI);
+addEventListener('online',()=>{offlineUI();loadLive();if(db&&db.wake)db.wake();else if(!ART&&grp&&!db)connectGroup()});addEventListener('offline',offlineUI);
 // App weitergeben und installieren
 const shareUrl=()=>typeof grp!='undefined'&&grp&&grp.k&&typeof inviteUrl=='function'?inviteUrl():APP_URL;
 const shareText=()=>`Unsere Ski-App für Zürs und Lech: Pistenkarte, Routen, Live-Lifte, Webcams${shareUrl()!=APP_URL?' und unsere Gruppe':''}. Link öffnen und als App aufs Handy speichern:`;
@@ -646,18 +807,23 @@ async function offlineState(){if(ART){$('#offSub').textContent='Offline geht nur
   const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   $('#installSub').textContent=standalone?'Installiert ✓':'iPhone: in Safari Teilen › Zum Home-Bildschirm. Android: Menü › App installieren.';
   if(!('serviceWorker' in navigator)){$('#offSub').textContent='Dieser Browser kann nichts offline speichern.';return}
-  try{await navigator.serviceWorker.ready;const c=await caches.open('zs-app-7');const ks=await c.keys();$('#offSub').textContent=ks.length>=6?'Gespeichert: funktioniert ohne Netz':'Wird gespeichert …';$('#offVal').textContent=ks.length>=6?'✓':''}catch(e){$('#offSub').textContent='Wird beim nächsten Start gespeichert.'}}
+  try{await navigator.serviceWorker.ready;const c=await caches.open('zs-app-8');const ks=await c.keys();$('#offSub').textContent=ks.length>=6?'Gespeichert: funktioniert ohne Netz':'Wird gespeichert …';$('#offVal').textContent=ks.length>=6?'✓':''}catch(e){$('#offSub').textContent='Wird beim nächsten Start gespeichert.'}}
 if(!ART&&'serviceWorker' in navigator&&location.protocol=='https:'){let had=!!navigator.serviceWorker.controller,rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl){rl=true;location.reload()}});
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});setTimeout(offlineState,2500)}).catch(()=>{})}
 
 // Start
-drawFilters();drawLayers();drawPresets();drawPeople();drawChat();drawLive();applyFrac(tabFrac('heute'));setTimeout(fitAll,60);offlineUI();offlineState();
-setInterval(()=>{demoT++;if(demo&&!g0&&layers.people)drawDyn();if(demoT%15==0){if(tab=='gruppe')drawPeople();if(tab=='heute')drawToday()}},1000);
+readTheme();mqDark.addEventListener('change',readTheme);new MutationObserver(readTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+drawFilters();drawLayers();applyFrac(tabFrac('heute'));drawLines();drawDyn();drawPeople();drawChat();offlineUI();new ResizeObserver(measure).observe(box);addEventListener('resize',measure);
+(window.requestIdleCallback||(f=>setTimeout(f,60)))(()=>{drawLive();offlineState()});
+if(!ART&&store.get('gps',false)&&me.name)startGps();// erst hier: braucht den Akku-Modus
+setInterval(()=>{if(document.visibilityState!='visible')return;demoT+=2;if(demo&&!g0&&!anim&&layers.people)drawDyn();if(demoT%20==0){drawPeople();if(!g0&&!anim&&!demo)drawDyn()}},2000);
+// Zurück aus dem Hintergrund: GPS und Verbindung sofort wieder aufnehmen
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='hidden'){if(storeT)flushMine();return}if(gpsOn)watchGps();if(db&&db.wake&&!grpConn)db.wake();drawPeople();drawDyn()});
 if(!ART){loadLive();setInterval(()=>{if(document.visibilityState=='visible'&&navigator.onLine&&(!LIVE||Date.now()-LIVE.t>10*6e4))loadLive()},60000);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible'&&navigator.onLine&&(!LIVE||Date.now()-LIVE.t>10*6e4))loadLive()})}
 (async()=>{
   if(ART){note('Verbinde mit der Gruppe …');try{db=await window.claude.use('db')}catch(e){db=null}
-    if(!db){note('Gruppen-Sync ist hier nicht verfügbar. Deine Daten bleiben auf diesem Gerät.');return}wire();return}
+    drawGroupCard();if(!db){note('Gruppen-Sync ist hier nicht verfügbar. Deine Daten bleiben auf diesem Gerät.');return}wire();return}
   const inv=readInvite(location.hash);if(inv){history.replaceState(null,'',location.pathname);if(!grp||grp.k!=inv){grp={k:inv};store.set('grp',grp);setTimeout(()=>{showTab('gruppe');toast(me.name?'Willkommen in der Gruppe':'Willkommen! Wie heißt du?')},300)}}
   drawGroupCard();if(grp)await connectGroup();else note('Keine Gruppe. Gründe eine oder tritt per Link bei.')})();
 }
