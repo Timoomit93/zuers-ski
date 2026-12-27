@@ -20,7 +20,7 @@ const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])*10;
 const nearestPlace=(x,y,f)=>ENG.nearPlace(x,y,f);
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 const lnorm=s=>norm(s).replace(/bahn|lift|jet|express|\s|-|–/g,'');
-const label=w=>w.n||(w.r?'Piste '+w.r:(w.c=='lift'?'Lift':'Verbindung'));
+const label=w=>(w._n??=String(w.n||'').replace(/\s*\([^)]*\)/g,'').trim())||(w.r?'Piste '+w.r:(w.c=='lift'?'Lift':'Verbindung'));
 const ICO={bed:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18V6M3 14h18v4M21 14v-2a3 3 0 00-3-3h-7v5"/><circle cx="7" cy="11" r="1.8" fill="#fff"/></svg>',
 phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2"/></svg>',
 pin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
@@ -61,7 +61,7 @@ const TOWNS=[['St. Anton',47.1274,10.2638],['Warth',47.2581,10.1831],['Schröcke
 let bw=1,bh=1,dpr=1;
 const asp=()=>bh/bw,k=()=>vb.w/bw;
 const MAXW=()=>Math.min(WIDE.w,WIDE.h/asp());
-const limW=w=>Math.min(MAXW(),Math.max(60,w));
+const limW=w=>Math.min(MAXW(),Math.max(bw*.3,w));// so nah, wie das Gelände noch scharf ist
 function clampVb(v=vb){v.w=limW(v.w);v.h=v.w*asp();const fx=(lo,hi,a,sz)=>sz>=hi-lo?lo+(hi-lo-sz)/2:Math.max(lo,Math.min(hi-sz,a));v.x=fx(WIDE.x,WIDE.x+WIDE.w,v.x,v.w);v.y=fx(WIDE.y,WIDE.y+WIDE.h,v.y,v.h);return v}
 const COL={blue:'var(--blue)',red:'var(--red)',black:'var(--black)',route:'var(--route)',free:'var(--route)',lift:'var(--lift)',walk:'#8e8e93'};
 const MCOL={blue:'#2f6fd6',red:'#e23b46',black:'#1c1c1e',route:'#e0782a',free:'#e0782a',walk:'#8e8e93'};
@@ -70,6 +70,39 @@ function readTheme(){const t=document.documentElement.dataset.theme;dark=t?t=='d
 const TINT=()=>dark?'#0a84ff':'#007aff';
 const imgs={};function loadImg(n){const i=new Image();i.decoding='async';i.onload=()=>{imgs[n]=i;invalidate()};i.src=n+'.webp'}
 loadImg('relief');setTimeout(()=>loadImg('relief-wide'),350);
+
+// Scharfe Kacheln: nur für den sichtbaren Ausschnitt, darunter liegt immer das Grundbild
+const TV='1',SETS={a:{c:5,r:6,x:0,y:0,w:D.W,h:D.H},b:{c:10,r:11,x:0,y:0,w:D.W,h:D.H},w:{c:10,r:9,x:WIDE.x,y:WIDE.y,w:WIDE.w,h:WIDE.h}},TP=4,TMAX=ART?14:90;
+if(ART){Object.assign(SETS.a,{c:2,r:2});Object.assign(SETS.b,{c:3,r:2});Object.assign(SETS.w,{c:2,r:2})}// dort wenige große Kacheln
+const tiles=new Map();let tileN=0,tileQ=[],tileRun=0,tileVer=0;
+const tileUrl=(n,x,y)=>ART?`big/${n}/${x}-${y}.webp`:`tiles/${n}/${x}-${y}.webp?t=${TV}`;
+function tilesIn(n){const t=SETS[n],m=OV*k(),tw=t.w/t.c,th=t.h/t.r,o=[],cl=(v,a)=>Math.max(0,Math.min(a-1,Math.floor(v)));
+  if(vb.x-m>t.x+t.w||vb.y-m>t.y+t.h||vb.x+vb.w+m<t.x||vb.y+vb.h+m<t.y)return o;
+  const cx=vb.x+vb.w/2,cy=vb.y+vb.h/2;
+  for(let x=cl((vb.x-m-t.x)/tw,t.c),X=cl((vb.x+vb.w+m-t.x)/tw,t.c);x<=X;x++)for(let y=cl((vb.y-m-t.y)/th,t.r),Y=cl((vb.y+vb.h+m-t.y)/th,t.r);y<=Y;y++){const wx=t.x+x*tw,wy=t.y+y*th;
+    if(n=='w'&&wx>=0&&wy>=0&&wx+tw<=D.W&&wy+th<=D.H)continue;o.push({key:n+x+'-'+y,u:tileUrl(n,x,y),x:wx,y:wy,w:tw,h:th,d:Math.hypot(wx+tw/2-cx,wy+th/2-cy)})}
+  return o.sort((a,b)=>a.d-b.d)}
+function pumpTiles(){while(tileRun<6&&tileQ.length){const q=tileQ.shift();if(tiles.has(q.key))continue;tileRun++;const e={img:null,n:0};tiles.set(q.key,e);const i=new Image();i.decoding='async';i.src=q.u;
+  const done=ok=>{tileRun--;if(ok){e.img=i;e.n=++tileN;tileVer++;invalidate()}else{e.bad=1;setTimeout(()=>tiles.delete(q.key),15000)}pumpTiles()};
+  (i.decode?i.decode():new Promise((a,b)=>{i.onload=a;i.onerror=b})).then(()=>done(true),()=>done(false))}}
+function drawTiles(){const S=dpr/k();const want=[];
+  if(S>.75&&(vb.x<OV*k()||vb.y<OV*k()||vb.x+vb.w+OV*k()>D.W||vb.y+vb.h+OV*k()>D.H))want.push(tilesIn('w'));
+  if(S>1.75)want.push(tilesIn('a'));if(S>3.6)want.push(tilesIn('b'));
+  const need=[];for(const set of want)for(const q of set){const e=tiles.get(q.key);if(!e){need.push(q);continue}if(!e.img)continue;e.n=++tileN;const iw=e.img.naturalWidth,ih=e.img.naturalHeight,px=q.w/(iw-2*TP),py=q.h/(ih-2*TP);
+    const b=1.5;cR.drawImage(e.img,TP-b,TP-b,iw-2*TP+2*b,ih-2*TP+2*b,q.x-b*px,q.y-b*py,q.w+2*b*px,q.h+2*b*py)}
+  // beste Stufe zuerst laden, älteste Kacheln wieder freigeben
+  const top=S>3.6?'b':'a';tileQ=need.sort((a,b)=>(b.key[0]==top)-(a.key[0]==top)||a.d-b.d);pumpTiles();
+  if(tiles.size>TMAX){const old=[...tiles].filter(([,e])=>e.img).sort((a,b)=>a[1].n-b[1].n).slice(0,tiles.size-TMAX+(ART?2:20));for(const [q] of old)tiles.delete(q)}}
+
+// Höhenlinien (50 m) aus dem Höhenmodell, erst in der Nähe
+let cont=null;
+function contours(){if(cont)return cont;const G=D.grid,s=G.s,B=20,m=new Map(),E=(x,y)=>elev(x*s,y*s);const H=[];
+  for(let y=0;y<G.h;y++){H.push([]);for(let x=0;x<G.w;x++){let a=0,n=0;for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const w=(i?1:2)*(j?1:2);a+=w*E(x+i,y+j);n+=w}H[y].push(a/n+.01)}}
+  for(let y=0;y<G.h-1;y++)for(let x=0;x<G.w-1;x++){const a=H[y][x],b=H[y][x+1],c=H[y+1][x+1],d=H[y+1][x],lo=Math.min(a,b,c,d),hi=Math.max(a,b,c,d);if(hi-lo<.2)continue;const key=(x/B|0)+'|'+(y/B|0);let g=m.get(key);if(!g)m.set(key,g={x:(x/B|0)*B*s,y:(y/B|0)*B*s,p:new Path2D(),q:new Path2D(),n:0});
+    for(let l=Math.ceil(lo/50)*50;l<hi;l+=50){const t=(p,q)=>(l-p)/(q-p),P0=[];if(a<l!=b<l)P0.push([x+t(a,b),y]);if(b<l!=c<l)P0.push([x+1,y+t(b,c)]);if(d<l!=c<l)P0.push([x+t(d,c),y+1]);if(a<l!=d<l)P0.push([x,y+t(a,d)]);
+      const pa=l%200?g.p:g.q;for(let i=0;i+1<P0.length;i+=2){pa.moveTo(P0[i][0]*s,P0[i][1]*s);pa.lineTo(P0[i+1][0]*s,P0[i+1][1]*s)}}}
+  return cont={g:[...m.values()],z:B*s}}
+function drawContours(c,u){if(u>=.8)return;const C=contours(),m=OV*u,a=Math.min(1,(.8-u)/.15);c.strokeStyle='#4a6a94';for(const g of C.g){if(g.x>vb.x+vb.w+m||g.y>vb.y+vb.h+m||g.x+C.z<vb.x-m||g.y+C.z<vb.y-m)continue;c.globalAlpha=.3*a;c.lineWidth=.8*u;c.stroke(g.p);c.globalAlpha=.5*a;c.lineWidth=1.2*u;c.stroke(g.q)}c.globalAlpha=1}
 
 // Pfade einmal bauen, dann nur noch zeichnen
 const mkPath=(ps,p=new Path2D())=>{ps.forEach((q,i)=>i?p.lineTo(q[0],q[1]):p.moveTo(q[0],q[1]));return p};
@@ -109,6 +142,7 @@ const textW=(t,f)=>{const key=f+t;let w=tw.get(key);if(w==null){cM.font=f;w=cM.m
 const showSt=u=>u<1.9,showHut=u=>u<2.3;
 function layout(u){lab=[];const placed=[[HOTEL.x/u-15,HOTEL.y/u-38,HOTEL.x/u+15,HOTEL.y/u]];const hit=b=>placed.some(p=>b[0]<p[2]&&b[2]>p[0]&&b[1]<p[3]&&b[3]>p[1]);
   if(layers.huts&&showHut(u))for(const h of HUTS)placed.push([h.x/u-9,h.y/u-9,h.x/u+9,h.y/u+9]);
+  for(const id in P)if(id!='HO'&&(P[id].t=='v'||showSt(u)||sel==id))placed.push([P[id].x/u-6,P[id].y/u-6,P[id].x/u+6,P[id].y/u+6]);
   const put=(x,y,t,f,h,sub,o)=>{const w=Math.max(textW(t,f),0),C=[[x+9,y-4,0],[x-9-w,y-4,1],[x-w/2,y-12,2],[x-w/2,y+h+8,3]];
     for(const [lx,ly,i] of C){const b=[lx-2,ly-h,lx+w+2,ly+(sub?14:3)];if(!hit(b)||(o.sel&&i==3)){placed.push(b);lab.push({x:lx,y:ly,t,f,sub,...o});return}}};
   if(u<3.6){const f='700 13px '+FU,x=HOTEL.x/u+17,y=HOTEL.y/u-18;placed.push([x,y-13,x+textW('Hotel Ulli',f),y+3]);lab.push({x,y,t:'Hotel Ulli',f,hotel:1})}
@@ -116,29 +150,46 @@ function layout(u){lab=[];const placed=[[HOTEL.x/u-15,HOTEL.y/u-38,HOTEL.x/u+15,
   for(const id of ids.filter(i=>P[i].t=='v'))put(P[id].x/u,P[id].y/u,P[id].n,"italic 800 19px Georgia,'Times New Roman',serif",18,u<2.6?nf(P[id].h)+' m':'',{sel:sel==id});
   for(const id of ids)if(P[id].t!='v'&&(showSt(u)||sel==id))put(P[id].x/u,P[id].y/u,P[id].n,'600 13px '+FU,13,'',{sel:sel==id});
   if(layers.huts&&u<.9)for(const h of HUTS)put(h.x/u,h.y/u,h.n,'600 12px '+FU,12,'',{hut:1});
+  // Pistennummern, Pisten- und Liftnamen in der Nähe
+  tags=[];if(u<1.15){for(const g of wayGroups()){if(g.c=='free'&&!layers.free)continue;for(const w of g.ws){const L=w.m/10/u;if(L<(g.c=='lift'?90:46))continue;
+      const n=g.c=='lift'?1:Math.min(4,Math.max(1,Math.round(L/420)));for(let i=0;i<n;i++)wayTag(w,g,(i+.5)/n,u,hit,placed)}}}
   labU=u}
+let tags=[],wayG=null;
+function wayGroups(){if(wayG)return wayG;const m=new Map();for(const w of WY){if(!w.n&&!w.r)continue;const key=w.c+'|'+(w.r||label(w));let g=m.get(key);if(!g)m.set(key,g={c:w.c,r:w.c=='lift'?'':w.r,n:label(w).replace(/^Skiroute\s*(\d+\s*)?-\s*/,'').replace(/^Piste\s+\S+$/,''),ws:[]});g.ws.push(w)}
+  for(const g of m.values())g.ws.sort((a,b)=>b.m-a.m);const o={lift:0,black:1,red:2,blue:3,route:4,free:5};return wayG=[...m.values()].sort((a,b)=>o[a.c]-o[b.c]||b.ws[0].m-a.ws[0].m)}
+function pointAt(w,f){let d=w.m/10*f;for(let i=1;i<w.p.length;i++){const a=w.p[i-1],b=w.p[i],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<=l||i==w.p.length-1){const t=l?Math.min(1,d/l):0;return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,Math.atan2(b[1]-a[1],b[0]-a[0])]}d-=l}}
+function wayTag(w,g,f,u,hit,placed){const [x0,y0,an]=pointAt(w,f),x=x0/u,y=y0/u;
+  if(g.c=='lift'){const fo='600 12px '+FU,W=textW(g.n,fo);if(W>w.m/10/u-16)return;let r=an;if(r>Math.PI/2)r-=Math.PI;if(r<=-Math.PI/2)r+=Math.PI;const c=Math.cos(r),s=Math.sin(r),bs=[];for(let i=-W/2;i<=W/2;i+=10){const px=x+i*c+8*s,py=y+i*s-8*c;bs.push([px-7,py-7,px+7,py+7])}
+    if(bs.some(hit))return;placed.push(...bs);tags.push({x,y,r,t:g.n,f:fo,lift:1,cl:isClosed(w)});return}
+  const nr=g.r&&g.r.length<6?g.r:'',nw=nr?Math.max(20,textW(nr,'700 11px '+FU)+10):0;
+  if(nr){const b=[x-nw/2-1,y-9,x+nw/2+1,y+9];if(hit(b)||tags.some(q=>q.nr==nr&&Math.hypot(q.x-x,q.y-y)<80))return;placed.push(b);tags.push({x,y,nr,w:nw,c:isClosed(w)?'#8e8e93':MCOL[g.c]})}
+  if(u<.62&&g.n&&!tags.some(q=>q.t==g.n&&!q.lift&&Math.hypot(q.x-x,q.y-y)<280)){const fo='600 12px '+FU,W=textW(g.n,fo);for(const lx of [x+nw/2+5,x-nw/2-5-W]){const b=[lx-1,y-8,lx+W+1,y+8];if(!hit(b)){placed.push(b);tags.push({x:lx,y:y+4,t:g.n,f:fo});break}}}}
+function drawTags(c,at,vis){for(const t of tags){if(!vis(t.x,t.y)&&!vis(t.x+80,t.y))continue;at(t.x,t.y);
+  if(t.nr){rr(c,-t.w/2,-9,t.w,18,9);c.fillStyle=t.c;c.fill();c.strokeStyle='#fff';c.lineWidth=1.5;c.stroke();c.font='700 11px '+FU;c.fillStyle='#fff';c.textAlign='center';c.fillText(t.nr,0,4);c.textAlign='start';continue}
+  c.font=t.f;if(t.lift){c.rotate(t.r);c.textAlign='center';halo(c,t.t,0,-5,t.cl?'#8e8e93':dark?'#fff':'#2c2c30');c.textAlign='start'}else halo(c,t.t,0,0,dark?'#e5e5ea':'#2c2c30')}}
 function strokeAll(c,list,u){for(const s of list){c.globalAlpha=s.a;c.strokeStyle=s.c=='tint'?TINT():s.c;c.lineWidth=s.w*u;c.setLineDash(s.d?s.d.map(v=>v*u):[]);c.stroke(s.p)}c.globalAlpha=1;c.setLineDash([])}
 function blit(img,x,y,w,h){if(!img)return false;const m=OV*k(),x0=Math.max(x,vb.x-m),y0=Math.max(y,vb.y-m),x1=Math.min(x+w,vb.x+vb.w+m),y1=Math.min(y+h,vb.y+vb.h+m);if(x1<=x0||y1<=y0)return false;const fx=img.naturalWidth/w,fy=img.naturalHeight/h;
   cR.drawImage(img,(x0-x)*fx,(y0-y)*fy,(x1-x0)*fx,(y1-y0)*fy,x0,y0,x1-x0,y1-y0)}
 const huPath=new Path2D('M-4.5 .5L0 -4L4.5 .5V4.5H-4.5Z'),pinPath=new Path2D('M0 0L-7 -14A13 13 0 1 1 7 -14Z'),bedPath=new Path2D('M3 18V6M3 14h18v4M21 14v-2a3 3 0 00-3-3h-7v5');
 const rr=(c,x,y,w,h,r)=>{c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()};
 // Beim Schieben wird das fertige Bild nur verschoben (mit Rand OV) und erst am Ende neu gezeichnet
-const OV=110;let raf=0,relKey='',full=true,p0=null,settle=0;
+const OV=110;let raf=0,relKey='',full=true,p0=null,settle=0,lastP=0;
 function invalidate(){full=true;if(!raf)raf=requestAnimationFrame(frame)}
-function move(){clearTimeout(settle);settle=setTimeout(invalidate,160);if(!raf)raf=requestAnimationFrame(frame)}
+function move(){clearTimeout(settle);settle=setTimeout(invalidate,110);if(!raf)raf=requestAnimationFrame(frame)}
 function frame(){raf=0;if(bw<2||bh<2)return;const u=k();
   if(!full&&p0){const f=p0.u/u,tx=(p0.x-vb.x)/u,ty=(p0.y-vb.y)/u;// Rand noch ausreichend?
-    if(f<.72||f>1.6||tx-OV*f>1||ty-OV*f>1||tx+(p0.w+OV)*f<bw-1||ty+(p0.h+OV)*f<bh-1)full=true}
-  if(full){full=false;paint();p0={x:vb.x,y:vb.y,u,w:bw,h:bh}}
+    if((f<.88||f>1.12)&&performance.now()-lastP>80||f<.72||f>1.6||tx-OV*f>1||ty-OV*f>1||tx+(p0.w+OV)*f<bw-1||ty+(p0.h+OV)*f<bh-1)full=true}
+  if(full){full=false;paint();p0={x:vb.x,y:vb.y,u,w:bw,h:bh};lastP=performance.now()}
   const f=p0.u/u,tr=`translate(${((p0.x-vb.x)/u-OV*f).toFixed(2)}px,${((p0.y-vb.y)/u-OV*f).toFixed(2)}px) scale(${f.toFixed(5)})`;cvR.style.transform=cvM.style.transform=tr;placeMarkers(u)}
 function paint(){const u=k(),S=dpr/u,H=Math.ceil((bh+2*OV)*dpr),O=OV*dpr;
-  const rk=[vb.x,vb.y,vb.w,bw,bh,dpr,!!imgs.relief,!!imgs['relief-wide']].join();
+  const rk=[vb.x,vb.y,vb.w,bw,bh,dpr,tileVer,!!imgs.relief,!!imgs['relief-wide']].join();
   if(rk!=relKey){relKey=rk;cR.setTransform(1,0,0,1,0,0);cR.clearRect(0,0,cvR.width,H);cR.setTransform(S,0,0,S,O-vb.x*S,O-vb.y*S);
-    const m=OV*u;if(vb.x<m||vb.y<m||vb.x+vb.w+m>D.W||vb.y+vb.h+m>D.H||!imgs.relief)blit(imgs['relief-wide'],WIDE.x,WIDE.y,WIDE.w,WIDE.h);blit(imgs.relief,0,0,D.W,D.H)}
-  const c=cM;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cvM.width,H);c.setTransform(S,0,0,S,O-vb.x*S,O-vb.y*S);c.lineCap=c.lineJoin='round';strokeAll(c,strokes,u);strokeAll(c,tracks,u);
+    const m=OV*u;if(vb.x<m||vb.y<m||vb.x+vb.w+m>D.W||vb.y+vb.h+m>D.H||!imgs.relief)blit(imgs['relief-wide'],WIDE.x,WIDE.y,WIDE.w,WIDE.h);blit(imgs.relief,0,0,D.W,D.H);drawTiles()}
+  const c=cM;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cvM.width,H);c.setTransform(S,0,0,S,O-vb.x*S,O-vb.y*S);c.lineCap=c.lineJoin='round';drawContours(c,u);strokeAll(c,strokes,u);strokeAll(c,tracks,u);
   // ab hier in Bildschirmpunkten
   const ox=vb.x/u,oy=vb.y/u,at=(x,y)=>c.setTransform(dpr,0,0,dpr,(x-ox+OV)*dpr,(y-oy+OV)*dpr),vis=(x,y)=>x>ox-OV-40&&x<ox+bw+OV+40&&y>oy-OV-10&&y<oy+bh+OV+50;
   if(labU!=u)layout(u);
+  drawTags(c,at,vis);
   c.lineWidth=2;for(const t of TOWNS){const x=t.x/u,y=t.y/u;if(!vis(x,y))continue;at(x,y);c.fillStyle='#636366';c.beginPath();c.arc(0,0,4,0,7);c.fill();c.font='italic 600 13px '+FU;halo(c,t.n,8,-6,dark?'#d1d1d6':'#48484a')}
   if(showHut(u))for(const w of WY){if(w.c!='lift')continue;const b=w.p[w.p.length-1];if(!vis(b[0]/u,b[1]/u))continue;at(b[0]/u,b[1]/u);c.fillStyle=isClosed(w)?'#8e8e93':'#3a3a3c';c.fillRect(-2.5,-2.5,5,5)}
   if(layers.huts&&showHut(u))for(const h of HUTS){if(!vis(h.x/u,h.y/u))continue;at(h.x/u,h.y/u);rr(c,-8,-8,16,16,4);c.fillStyle='#a2652d';c.fill();c.strokeStyle='#fff';c.lineWidth=1.5;c.stroke();c.fillStyle='#fff';c.fill(huPath)}
@@ -203,7 +254,7 @@ function tapMap(x,y){const u=k();let best=null,bd=22;const t=(d,f)=>{if(d<bd){bd
   t(px(HOTEL.x,HOTEL.y-22*u),()=>showPlace('HO'));if(layers.huts&&showHut(u))HUTS.forEach((h,i)=>t(px(h.x,h.y),()=>showHutCard(i)));
   for(const id in P)if(id!='HO'&&(P[id].t=='v'||sel==id||showSt(u)))t(px(P[id].x,P[id].y),()=>showPlace(id));
   if(best){best();return}const w=wayAt(x,y,16*u,w=>w.c!='free'||layers.free);if(w)showWay(w.i);else if(card)closeCard()}
-function sizeCanvas(){const W=box.clientWidth,H=innerHeight,q=Math.min(devicePixelRatio||1,2.5);if(cvM._w==W&&cvM._h==H&&dpr==q)return;dpr=q;for(const c of [cvR,cvM]){c._w=W;c._h=H;const w=W+2*OV,h=H+2*OV;c.width=Math.round(w*q);c.height=Math.round(h*q);c.style.width=w+'px';c.style.height=h+'px'}full=true;relKey=''}
+function sizeCanvas(){const W=box.clientWidth,H=innerHeight,q=Math.min(devicePixelRatio||1,3);if(cvM._w==W&&cvM._h==H&&dpr==q)return;dpr=q;for(const c of [cvR,cvM]){c._w=W;c._h=H;const w=W+2*OV,h=H+2*OV;c.width=Math.round(w*q);c.height=Math.round(h*q);c.style.width=w+'px';c.style.height=h+'px'}full=true;relKey=''}
 function measure(){const w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;const cx=vb.x+vb.w/2,cy=vb.y+vb.h/2,u=k();bw=w;bh=h;sizeCanvas();box.classList.toggle('tiny',h<240);if(!userMoved)homeView(0);else if(!anim)vb=clampVb({w:u*bw,x:cx-u*bw/2,y:cy-u*bh/2});move()}
 let follow=false;
 $('#zme').onclick=()=>{if(mine.la==null){if(!ART&&!gpsOn){startGps();return}startPick();return}const [x,y]=toXY(mine.la,mine.lo);follow=gpsOn;focusOn(x,y,240)};
@@ -432,7 +483,7 @@ function drawPeople(){
   if(tab=='heute')drawToday();
   if(tab=='gruppe'){setHtml($('#people'),whoHtml(99));drawMeet($('#meetSlot'));drawDays()}
   if(tab=='notfall'&&mine.la!=null){$('#sosPos').textContent=where(mine);$('#sosCoord').textContent=`${mine.la.toFixed(5)}° N, ${mine.lo.toFixed(5)}° O · ${gpsOn?'GPS':'gesetzt'} ${ago(mine.t)}${mine.acc&&gpsOn?' · ±'+Math.round(mine.acc)+' m':''}`}
-  if(tab=='mehr'){hutDist();$('#meVal').textContent=me.name}
+  if(tab=='mehr'){offlineState();hutDist();$('#meVal').textContent=me.name}
   if(card&&card.type=='p'){const p=findP(card.id);if(p){const h=personHtml(p),el=$('#cardSlot');if(el._h!=h){el._h=h;el.innerHTML=h;$('#cx').onclick=closeCard}}else closeCard()}
   $('#shareSw').checked=share;$('#demoSw').checked=demo}
 function drawDays(){const ps=visiblePeople(),days=new Set([today()]);for(const p of ps)for(const d in (p.tracks||{}))if(/^\d{4}-\d\d-\d\d$/.test(d))days.add(d);
@@ -783,7 +834,7 @@ $('#nav').onclick=ev=>{const b=ev.target.closest('[data-p]');if(b)showTab(b.data
 
 // Offline und Installation
 function offlineUI(){const off=!navigator.onLine;$('#offl').classList.toggle('on',off);$('#offl').textContent=off?'Offline'+(LIVE?' · Live-Stand '+hm(new Date(LIVE.t)):''):''}
-addEventListener('online',()=>{offlineUI();loadLive();if(db&&db.wake)db.wake();else if(!ART&&grp&&!db)connectGroup()});addEventListener('offline',offlineUI);
+addEventListener('online',()=>{offlineUI();loadLive();saveTiles();for(const [q,e] of tiles)if(e.bad)tiles.delete(q);invalidate();if(db&&db.wake)db.wake();else if(!ART&&grp&&!db)connectGroup()});addEventListener('offline',offlineUI);
 // App weitergeben und installieren
 const shareUrl=()=>typeof grp!='undefined'&&grp&&grp.k&&typeof inviteUrl=='function'?inviteUrl():APP_URL;
 const shareText=()=>`Unsere Ski-App für Zürs und Lech: Pistenkarte, Routen, Live-Lifte, Webcams${shareUrl()!=APP_URL?' und unsere Gruppe':''}. Link öffnen und als App aufs Handy speichern:`;
@@ -803,13 +854,16 @@ function drawInstall(){const el=$('#install');if(!el)return;const ua=navigator.u
   el.innerHTML=`<div class="inst"><img src="icon-192.png" alt=""><div style="flex:1"><b>Als App aufs Handy</b>${body}</div><button class="x" id="instX" aria-label="Ausblenden">✕</button></div>`;
   $('#instX').onclick=()=>{store.set('instX',true);drawInstall()};const g=$('#instGo');if(g)g.onclick=async()=>{instEv.prompt();try{await instEv.userChoice}catch(e){}instEv=null;drawInstall()}}
 drawInstall();
+// Scharfe Karte von Lech und Zürs nach und nach speichern (rund 3 MB), nicht im Datensparmodus
+const tileList=()=>{const o=[];for(const n of ['a','b'])for(let x=0;x<SETS[n].c;x++)for(let y=0;y<SETS[n].r;y++)o.push(tileUrl(n,x,y));return o};
+async function saveTiles(){if(ART||!('caches' in window)||navigator.connection&&navigator.connection.saveData)return;try{const c=await caches.open('zs-tiles-'+TV);for(const u of tileList()){if(!navigator.onLine)return;if(await c.match(u))continue;const r=await fetch(u);if(r.ok&&!await c.match(u))await c.put(u,r);await new Promise(f=>setTimeout(f,60))}offlineState()}catch(e){}}
 async function offlineState(){if(ART){$('#offSub').textContent='Offline geht nur in der installierten App.';$('#installSub').innerHTML=`<a href="${APP_URL}">App im Browser öffnen</a>, dann auf dem iPhone in Safari: Teilen › Zum Home-Bildschirm.`;return}
   const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   $('#installSub').textContent=standalone?'Installiert ✓':'iPhone: in Safari Teilen › Zum Home-Bildschirm. Android: Menü › App installieren.';
   if(!('serviceWorker' in navigator)){$('#offSub').textContent='Dieser Browser kann nichts offline speichern.';return}
-  try{await navigator.serviceWorker.ready;const c=await caches.open('zs-app-8');const ks=await c.keys();$('#offSub').textContent=ks.length>=6?'Gespeichert: funktioniert ohne Netz':'Wird gespeichert …';$('#offVal').textContent=ks.length>=6?'✓':''}catch(e){$('#offSub').textContent='Wird beim nächsten Start gespeichert.'}}
+  try{await navigator.serviceWorker.ready;const c=await caches.open('zs-app-9');const ks=await c.keys();const all=tileList(),tc=await caches.open('zs-tiles-'+TV),n=(await tc.keys()).filter(r=>/\/tiles\/[ab]\//.test(r.url)).length,ok=ks.length>=6;$('#offSub').textContent=!ok?'Wird gespeichert …':n>=all.length?'Gespeichert: funktioniert ohne Netz, auch in der Nahansicht':`Funktioniert ohne Netz · scharfe Nahansicht ${Math.round(n/all.length*100)} %`;$('#offVal').textContent=ok&&n>=all.length?'✓':''}catch(e){$('#offSub').textContent='Wird beim nächsten Start gespeichert.'}}
 if(!ART&&'serviceWorker' in navigator&&location.protocol=='https:'){let had=!!navigator.serviceWorker.controller,rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl){rl=true;location.reload()}});
-  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});setTimeout(offlineState,2500)}).catch(()=>{})}
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});setTimeout(offlineState,2500);setTimeout(saveTiles,8000)}).catch(()=>{})}
 
 // Start
 readTheme();mqDark.addEventListener('change',readTheme);new MutationObserver(readTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
