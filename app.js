@@ -460,20 +460,20 @@ const note=t=>{$('#syncNote').textContent=t};
 // Teilen-Status: immer sichtbar, ein Tipp zum Starten oder Stoppen
 let gpsState='off';
 function shareInfo(){if(!me.name)return {c:'',t:'Du bist noch nicht dabei',s:'Name und Farbe wählen',b:'Los',a:'setup'};
-  if(!ART&&!grp)return {c:'',t:'Noch keine Skigruppe',s:'Gründen oder per Link beitreten',b:'Start',a:'group'};
+  if(!ART&&!grp)return {c:'',t:me.name,s:'Noch in keiner Skigruppe',b:'',a:''};
   if(!share)return {c:'off',t:'Du teilst nichts',s:'Die anderen sehen dich nicht',b:'Teilen',a:'on'};
   if(ART)return mine.la==null?{c:'',t:'Noch kein Standort',s:'Tippe auf die Karte, wo du bist',b:'Setzen',a:'pick'}:{c:'on',t:'Dein Standort ist sichtbar',s:'gesetzt '+ago(mine.t),b:'Stoppen',a:'off'};
-  if(gpsState=='denied')return {c:'bad',t:'Kein Zugriff auf den Standort',s:'In den Handy-Einstellungen für den Browser erlauben',b:'Nochmal',a:'gps'};
-  if(!gpsOn)return mine.la!=null&&Date.now()-mine.t<LIVE_MS?{c:'on',t:'Dein Standort ist sichtbar',s:'von Hand gesetzt '+ago(mine.t),b:'GPS an',a:'gps'}:{c:'',t:'Dein GPS ist aus',s:'Einschalten, damit dich die anderen live sehen',b:'Ein',a:'gps'};
+  if(gpsState=='denied')return {c:'bad',t:'Kein Zugriff auf den Standort',s:'Die anderen sehen dich nicht live',b:'',a:''};
+  if(!gpsOn)return mine.la!=null&&Date.now()-mine.t<LIVE_MS?{c:'on',t:'Dein Standort ist sichtbar',s:'von Hand gesetzt '+ago(mine.t),b:'Stoppen',a:'off'}:{c:'',t:'Dein GPS ist aus',s:'Die anderen sehen dich nicht live',b:'',a:''};
   if(gpsState!='ok')return {c:'wait',t:gpsState=='weak'?'GPS-Signal ist ungenau':'Suche GPS-Signal …',s:'Im Freien klappt es am besten',b:'Stoppen',a:'off'};
   if(!grpConn)return {c:'wait',t:navigator.onLine?'Verbinde mit der Gruppe …':'Kein Netz',s:'Dein Standort wird danach gesendet',b:'Stoppen',a:'off'};
   return {c:'on',t:'Du teilst live',s:'solange die App offen ist',b:'Stoppen',a:'off'}}
 function setShare(v){share=v;store.set('share',share);saveMine(true);drawPeople();drawDyn();toast(v?'Dein Standort wird geteilt':ART||grpConn?'Teilen gestoppt':'Gestoppt. Die anderen sehen es, sobald du Netz hast')}
-function shareAct(a){if(a=='setup'){showTab('gruppe');showSetup()}else if(a=='group')showTab('gruppe');else if(a=='on'){setShare(true);if(!ART&&!gpsOn)startGps()}else if(a=='off')setShare(false);else if(a=='pick')startPick();else if(a=='gps')startGps()}
+function shareAct(a){if(a=='setup'){showTab('gruppe');showSetup()}else if(a=='on'){setShare(true);if(!ART&&!gpsOn)startGps()}else if(a=='off')setShare(false);else if(a=='pick')startPick();else if(a=='gps')startGps()}
 const ORDER={live:0,old:1,off:2,none:3};
 function whoHtml(max){const i=shareInfo(),all=visiblePeople().filter(p=>!p.self).map(p=>({p,st:pState(p),r:rel(p)})).sort((a,b)=>ORDER[a.st]-ORDER[b.st]||(a.r&&b.r?a.r.d-b.r.d:0)||b.p.t-a.p.t),ps=all.slice(0,max);
-  return `<div class="item shr ${i.c}"><span class="ico av" style="background:${esc(me.color)}">${esc(ini(me.name?me:{name:'Ich'}))}</span><span class="txt">${i.t}<span class="sub">${mine.la!=null&&i.c=='on'?esc(where(mine))+' · ':''}${i.s}</span></span><button class="mini" data-sh="${i.a}">${i.b}</button></div>`+
-  ps.map(({p,st,r})=>`<button class="item who s-${st}" data-who="${esc(p.id)}">${avatar(p)}<span class="txt">${esc(p.name)}${p.demo?' · Demo':''}<span class="sub">${p.la!=null?esc(where(p)):st=='off'?'teilt den Standort nicht':'noch kein Standort'}</span><span class="sub">${stBadge(p,st)}${st=='live'&&p.sp>1.5?' · in Bewegung':''}</span></span>${r&&onMap(p)?`<span class="ppd">${r.d<60?'<b>bei dir</b>':arrow(r.g)+`<b>${fmtD(r.d)}</b>`}</span>`:''}</button>`).join('')+
+  return `<div class="item shr ${i.c}"><span class="ico av" style="background:${esc(me.color)}">${esc(ini(me.name?me:{name:'Ich'}))}</span><span class="txt">${i.t}<span class="sub">${mine.la!=null&&i.c=='on'?esc(where(mine))+' · ':''}${i.s}</span></span>${i.b?`<button class="mini" data-sh="${i.a}">${i.b}</button>`:''}</div>`+
+  ps.map(({p,st,r})=>`<button class="item who s-${st}" data-who="${esc(p.id)}">${avatar(p)}<span class="txt">${esc(p.name)}${p.demo?' · Demo':''}<span class="sub">${p.la!=null?esc(where(p)):st=='off'?'teilt den Standort nicht':'noch kein Standort'}</span>${p.la!=null?`<span class="sub">${stBadge(p,st)}${st=='live'&&p.sp>1.5?' · in Bewegung':''}</span>`:''}</span>${r&&onMap(p)?`<span class="ppd">${r.d<60?'<b>bei dir</b>':arrow(r.g)+`<b>${fmtD(r.d)}</b>`}</span>`:''}</button>`).join('')+
   (all.length>max?`<button class="item" data-who="*"><span class="txt" style="color:var(--tint)">Alle ${all.length} anzeigen</span></button>`:'')+
   (!all.length&&me.name&&(ART||grp)?`<div class="item"><span class="txt sub">Noch niemand sonst in der Gruppe. Lade deine Freunde ein.</span></div>`:'')}
 const setHtml=(el,h)=>{if(el._h!==h){el._h=h;el.innerHTML=h}};
@@ -481,7 +481,7 @@ document.addEventListener('click',ev=>{const s=ev.target.closest('[data-sh]');if
 // Nur zeichnen, was gerade zu sehen ist
 function drawPeople(){
   if(tab=='heute')drawToday();
-  if(tab=='gruppe'){setHtml($('#people'),whoHtml(99));drawMeet($('#meetSlot'));drawDays()}
+  if(tab=='gruppe'){if(!ART&&grp)drawTop($('#topGroup'));else setHtml($('#topGroup'),'');setHtml($('#people'),whoHtml(99));drawMeet($('#meetSlot'));drawDays()}
   if(tab=='notfall'&&mine.la!=null){$('#sosPos').textContent=where(mine);$('#sosCoord').textContent=`${mine.la.toFixed(5)}° N, ${mine.lo.toFixed(5)}° O · ${gpsOn?'GPS':'gesetzt'} ${ago(mine.t)}${mine.acc&&gpsOn?' · ±'+Math.round(mine.acc)+' m':''}`}
   if(tab=='mehr'){offlineState();hutDist();$('#meVal').textContent=me.name}
   if(card&&card.type=='p'){const p=findP(card.id);if(p){const h=personHtml(p),el=$('#cardSlot');if(el._h!=h){el._h=h;el.innerHTML=h;$('#cx').onclick=closeCard}}else closeCard()}
@@ -496,7 +496,7 @@ function drawToday(){const now=new Date();$('#dateLine').textContent=now.toLocal
   const hr=now.getHours();$('#hello').textContent=(hr<11?'Guten Morgen':hr<17?'Servus':'Guten Abend')+(me.name?', '+me.name:'')+'!';
   const st=statsOf(today());$('#hKm').textContent=nf(st.m/1000,1)+' km';$('#hDn').textContent=nf(st.dn)+' m';$('#hRuns').textContent=st.runs;$('#hLifts').textContent=st.lifts;$('#hTop').textContent=st.top?nf(st.top)+' m':'–';$('#hero').classList.toggle('zero',!st.m&&!st.lifts);
   const [up,dn]=sun(now,P.ZU.la,P.ZU.lo);$('#sunRange').textContent='Sonne '+hm(up)+' – '+hm(dn);const left=dn-now;$('#sunLeft').textContent=left>0&&now>up?`noch ${Math.floor(left/36e5)} h ${Math.floor(left%36e5/6e4)} min hell`:now<up?'Sonnenaufgang heute '+hm(up):'Die Sonne ist untergegangen';
-  setHtml($('#whoList'),whoHtml(5));drawMeet($('#meetToday'));drawLastLift();
+  drawTop($('#topCard'));setHtml($('#whoList'),whoHtml(5));setHtml($('#invToday'),!ART&&grp&&me.name?`<button class="btn ${people.some(p=>p.id!=me.id)?'plainb':''}" data-j="invite">${ICO.share}Freunde einladen</button>`:'');drawMeet($('#meetToday'));drawLastLift();
   {const d=mine.la!=null&&onMap(mine)?dist(toXY(mine.la,mine.lo),[HOTEL.x,HOTEL.y]):null;$('#hotelDist').textContent=d==null?'Zürs 264 · Route berechnen':d<90?'Du bist da':fmtD(d)+' Luftlinie · Route'};
   }
 const showAll=()=>{const ps=visiblePeople().filter(p=>p.la!=null&&onMap(p)&&Date.now()-p.t<18*3600e3);sizeNeedMap(()=>{if(!ps.length){fitAll();return}const q=ps.map(p=>toXY(p.la,p.lo));fitTo(Math.min(...q.map(a=>a[0])),Math.min(...q.map(a=>a[1])),Math.max(...q.map(a=>a[0])),Math.max(...q.map(a=>a[1])),80)})};
@@ -536,7 +536,7 @@ let clearArm=0;$('#clearDay').onclick=ev=>{const b=ev.currentTarget.querySelecto
   clearArm=0;b.textContent='Heutige Spur löschen';if(mine.tracks)delete mine.tracks[today()];saveMine(true);drawPeople();drawDyn()};
 function showSetup(){$('#setup').hidden=false;$('#groupMain').hidden=true;$('#myName').value=me.name;
   $('#colors').innerHTML=COLORS.map(c=>`<button data-c="${c}" aria-label="Farbe wählen" aria-pressed="${c==me.color}" style="background:${c}"></button>`).join('')}
-$('#colors').onclick=ev=>{const b=ev.target.closest('[data-c]');if(!b)return;me.color=b.dataset.c;$('#colors').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.c==me.color))};
+$('#colors').onclick=ev=>{const b=ev.target.closest('[data-c]');if(!b)return;me.auto=false;me.color=b.dataset.c;$('#colors').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.c==me.color))};
 $('#myName').onkeydown=ev=>{if(ev.key=='Enter')$('#saveMe').click()};
 $('#saveMe').onclick=()=>{const n=$('#myName').value.trim().replace(/\s+/g,' ');if(!n){$('#myName').focus();return}me.name=n.slice(0,20);store.set('me',me);$('#setup').hidden=true;$('#groupMain').hidden=false;
   if(pendingPos){setMyPos(...pendingPos);pendingPos=null}else saveMine(true);drawPeople();drawDyn();drawChat();drawGroupCard()};
@@ -565,7 +565,7 @@ let tt=0;function toast(t){const h=$('#hint');h.querySelector('span').textConten
 let gpsOn=false,watch=null;
 const gpsOpt=()=>({enableHighAccuracy:!saver(),maximumAge:saver()?30000:5000,timeout:30000});
 function setGps(st,txt){gpsState=st;$('#gpsSub').textContent=txt;if(tab=='heute'||tab=='gruppe')drawPeople()}
-function gpsErr(err){if(err.code==1){stopGps(true);setGps('denied','Kein Zugriff: in den Einstellungen Ortungsdienste für den Browser erlauben')}else if(Date.now()-(mine.t||0)>60000)setGps('search','Kein GPS-Signal, versuche weiter …')}
+function gpsErr(err){if(err.code==1){stopGps(true);store.set('gps',true);setGps('denied','Kein Zugriff: in den Einstellungen Ortungsdienste für den Browser erlauben')}else if(Date.now()-(mine.t||0)>60000)setGps('search','Kein GPS-Signal, versuche weiter …')}
 function watchGps(){if(watch!=null)navigator.geolocation.clearWatch(watch);watch=navigator.geolocation.watchPosition(onPos,gpsErr,gpsOpt())}
 function startGps(){if(ART||!navigator.geolocation){toast('GPS geht nur in der installierten App.');return}
   if(!me.name){showTab('gruppe');showSetup();return}
@@ -665,13 +665,16 @@ $('#liveRe').onclick=()=>{$('#live').style.opacity=.5;loadLive().finally(()=>$('
 // ===== Gruppe ohne Konto: Einladungslink, Ende-zu-Ende verschlüsselt (installierte App) =====
 const b64u={enc:a=>btoa(String.fromCharCode(...a)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),dec:s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))};
 let grp=store.get('grp',null);// {k}
-function inviteUrl(){return (location.origin+location.pathname).replace(/index\.html$/,'')+'#g='+grp.k}
+function inviteUrl(){return (location.origin+location.pathname).replace(/index\.html$/,'')+'#g='+grp.k+(me.name?'&n='+encodeURIComponent(me.name):'')}
 function readInvite(s){const m=String(s||'').match(/[#&?]g=([A-Za-z0-9_-]{16,64})/)||String(s||'').match(/^([A-Za-z0-9_-]{22,64})$/);return m?m[1]:null}
+function readInv(s){const k=readInvite(s);if(!k)return null;let n='';const m=String(s).match(/[#&]n=([^&\s]{1,120})/);try{n=m?decodeURIComponent(m[1]).slice(0,20):''}catch(e){}return {k,n}}
+async function loadMqtt(){if(!window.mqtt)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='lib/mqtt.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+const BROKERS=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'];
 async function mqttGroup(secret){
   const raw=b64u.dec(secret),hash=async t=>new Uint8Array(await crypto.subtle.digest('SHA-256',typeof t=='string'?new TextEncoder().encode(t):t));
   const key=await crypto.subtle.importKey('raw',await hash(raw),'AES-GCM',false,['encrypt','decrypt']);
   const topic='zskiapp/v1/'+[...(await hash('topic:'+secret))].slice(0,16).map(b=>b.toString(16).padStart(2,'0')).join('');
-  if(!window.mqtt)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='lib/mqtt.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+  await loadMqtt();
   const state=new Map(),subs=[],unsent=new Set(),dirty=new Set();let keepT=0,emitT=0,closed=false;
   // letzter Stand vom Gerät, damit auch ohne Netz etwas zu sehen ist
   {const s=store.get('gstate',null);if(s&&s.topic==topic){for(const [p,o] of s.e||[])state.set(p,o);for(const p of s.u||[])if(state.has(p))unsent.add(p)}}
@@ -682,7 +685,7 @@ async function mqttGroup(secret){
   const seal=async o=>{const iv=crypto.getRandomValues(new Uint8Array(12));const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(o))));const msg=new Uint8Array(12+ct.length);msg.set(iv);msg.set(ct,12);return msg};
   // jeder Server hat seine eigene Warteschlange, sonst behält einer den alten Stand
   const pub=(c,path,msg)=>{if(!c.connected){c._q.set(path,msg);return}c.publish(topic+'/'+path,msg,{qos:1,retain:true},e=>{if(!e){unsent.delete(path);keep()}})};
-  const clients=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'].map(u=>{const c=mqtt.connect(u,{clientId:'zs_'+Math.random().toString(36).slice(2,12),clean:true,keepalive:30,reconnectPeriod:4000,connectTimeout:10000});c._q=new Map();
+  const clients=BROKERS.map(u=>{const c=mqtt.connect(u,{clientId:'zs_'+Math.random().toString(36).slice(2,12),clean:true,keepalive:30,reconnectPeriod:4000,connectTimeout:10000});c._q=new Map();
     c.on('connect',()=>{c.subscribe(topic+'/#',{qos:1});const q=[...c._q];c._q.clear();for(const [p,m] of q)pub(c,p,m);status()});c.on('close',()=>status());c.on('error',()=>{});c.on('message',onMsg);return c});
   let was=-1;const status=()=>{if(closed)return;const n=clients.filter(c=>c.connected).length;if(n==was)return;was=n;grpConn=n;drawGroupCard();syncText();drawPeople()};
   for(const p of unsent)seal(state.get(p)).then(m=>clients.forEach(c=>pub(c,p,m)));
@@ -698,21 +701,108 @@ function drawGroupCard(){const el=$('#grpCard');
   if(ART){$('#grpEnd').appendChild(el);el.innerHTML=`<div class="card"><h2>Freunde einladen</h2><p>Hier in Claude brauchen Freunde Zugriff auf diese Seite. Einfacher: die App öffnen und einen Einladungslink schicken. Dort gibt es auch echtes GPS.</p><a class="btn" href="${APP_URL}">App öffnen</a></div>`;return}
   const pill=el.querySelector('.pill');if(grp&&pill&&el._k==grp.k){pill.className='pill '+(grpConn?'ok':'bad');pill.textContent=grpConn?'verbunden':navigator.onLine?'verbinde …':'offline';return}
   el._k=grp?grp.k:null;$(grp?'#grpEnd':'#grpTop').appendChild(el);
-  if(!grp){el.innerHTML=`<div class="card"><h2>Deine Skigruppe</h2><p>Gründe eine Gruppe und schick den Link per WhatsApp. Wer ihn öffnet, ist dabei: ohne Konto, Positionen und Chat verschlüsselt.</p>
-    <button class="btn" id="gNew">Neue Gruppe gründen</button><div class="join"><input id="gLink" placeholder="Einladungslink einfügen" aria-label="Einladungslink"><button id="gJoin">Beitreten</button></div></div>`;
-    $('#gNew').onclick=()=>{if(!me.name){showSetup();return}joinGroup(b64u.enc(crypto.getRandomValues(new Uint8Array(18))))};
-    $('#gJoin').onclick=()=>{const k=readInvite($('#gLink').value.trim());if(!k){toast('Das ist kein gültiger Einladungslink.');return}joinGroup(k)};return}
-  el.innerHTML=`<div class="card"><h2>Deine Skigruppe <span class="pill ${grpConn?'ok':'bad'}" style="margin-left:auto">${grpConn?'verbunden':navigator.onLine?'verbinde …':'offline'}</span></h2><p>Lade Freunde mit dem Link ein. Er ist der Schlüssel zur Gruppe: nur an Leute schicken, die dich sehen dürfen.</p>
-    <div class="acts"><button id="gShare">${ICO.share}Link senden</button><button id="gCopy">${ICO.copy}Kopieren</button><button id="gQr">${ICO.qr}QR-Code</button></div><div id="gQrBox"></div>
-    <button class="btn danger" id="gLeave">Gruppe verlassen</button></div>`;
-  $('#gShare').onclick=async()=>{const url=inviteUrl();try{if(navigator.share){await navigator.share({title:'Unsere Skigruppe Zürs',text:'Komm in unsere Skigruppe (Karte, Standorte, Chat):',url});return}}catch(e){if(e&&e.name=='AbortError')return}$('#gCopy').click()};
-  $('#gCopy').onclick=async()=>{try{await navigator.clipboard.writeText(inviteUrl());toast('Einladungslink kopiert')}catch(e){$('#gQrBox').innerHTML=`<p class="linkbox">${esc(inviteUrl())}</p>`}};
-  $('#gQr').onclick=async()=>{const b=$('#gQrBox');if(b.innerHTML){b.innerHTML='';return}try{if(!window.qrcode)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='lib/qrcode.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});const q=qrcode(0,'M');q.addData(inviteUrl());q.make();b.innerHTML=`<div class="qr">${q.createSvgTag({cellSize:4,margin:2,scalable:true})}</div><p class="linkbox">Mit der Kamera scannen, dann in Safari öffnen.</p>`}catch(e){b.innerHTML=`<p class="linkbox">${esc(inviteUrl())}</p>`}};
+  if(!grp){el.innerHTML=groupStart();return}
+  el.innerHTML=`<div class="card"><h2>Deine Skigruppe <span class="pill ${grpConn?'ok':'bad'}" style="margin-left:auto">${grpConn?'verbunden':navigator.onLine?'verbinde …':'offline'}</span></h2><p>Lade nur Leute ein, die deinen Standort sehen dürfen.</p>
+    <button class="btn" data-j="invite">${ICO.share}Freunde einladen</button><button class="btn danger" id="gLeave">Gruppe verlassen</button></div>`;
   let arm=0;$('#gLeave').onclick=ev=>{if(Date.now()-arm>4000){arm=Date.now();ev.target.textContent='Wirklich verlassen? Nochmal tippen';return}leaveGroup()}}
+// Ohne Gruppe: drei klare Wege
+const groupStart=()=>`<div class="card"><h2>Zusammen Ski fahren</h2><p>In einer Skigruppe seht ihr euch live auf der Karte.</p>
+  <button class="btn" data-j="paste">Einladung einfügen</button>
+  <div class="acts" style="margin-top:8px"><button data-j="code">${ICO.qr}Code eingeben</button><button data-j="new">${ICO.flag}Neue Gruppe</button></div></div>`;
+
+// ===== Einladen und beitreten =====
+const UA=navigator.userAgent,IOS=/iPhone|iPad|iPod/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1),ANDROID=/Android/.test(UA);
+const isApp=()=>matchMedia('(display-mode: standalone)').matches||!!navigator.standalone;
+let page=null;
+function openPage(html,onClose){closePage();const o=document.createElement('div');o.className='onb';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');page={o,onClose};document.body.appendChild(o);setPage(html);return o}
+function setPage(html){if(!page)return;page.o.innerHTML=`<button class="x obx" aria-label="Schließen">✕</button><div class="ob">${html}</div>`;page.o.querySelector('.obx').onclick=()=>closePage();page.o.scrollTop=0}
+function closePage(){const p=page;page=null;if(!p)return;p.o.remove();if(p.onClose)p.onClose()}
+const nameField=()=>me.name?`<p>Du trittst als <b>${esc(me.name)}</b> bei.</p>`:'<label class="obl" for="jName">Wie heißt du?</label><input id="jName" class="namein" maxlength="20" placeholder="Vorname" autocomplete="given-name" enterkeyhint="go">';
+function takeName(){if(me.name)return true;const i=$('#jName'),n=i?i.value.trim().replace(/\s+/g,' ').slice(0,20):'';if(!n){if(i){i.focus();i.classList.add('need')}return false}me.name=n;me.auto=true;store.set('me',me);store.set('onb',true);$('#setup').hidden=true;$('#groupMain').hidden=false;return true}
+const enter=(id,b)=>{const i=$(id);if(i)i.onkeydown=ev=>{if(ev.key=='Enter'){ev.preventDefault();$(b).click()}}};
+// Seite nach dem Öffnen des Links
+function showInvite(inv){if(grp&&grp.k==inv.k){toast('Du bist schon in dieser Gruppe');if(!gpsOn)gpsPage();return}
+  const other=!!grp;openPage(`<img src="icon-192.png" alt="" class="obi"><h2>${inv.n?esc(inv.n)+' lädt dich ein':'Du bist eingeladen'}</h2><p>In der Skigruppe seht ihr euch live auf der Karte und könnt euch schreiben.</p>
+    ${other?'<p class="obwarn">Du bist schon in einer anderen Gruppe. Beim Beitreten verlässt du sie.</p>':''}${nameField()}
+    <button class="btn" id="jGo">${other?'Gruppe wechseln':'Beitreten'}</button>${other?'<button class="btn plainb" id="jStay">In meiner Gruppe bleiben</button>':''}
+    ${IOS&&!isApp()?'<button class="btn plainb" id="jIos">Ich habe die App auf dem Home-Bildschirm</button>':''}`);
+  $('#jGo').onclick=async()=>{if(!takeName())return;const b=$('#jGo');b.disabled=true;b.textContent='Moment …';await joinGroup(inv.k);afterJoin()};enter('#jName','#jGo');
+  const st=$('#jStay');if(st)st.onclick=()=>closePage();const io=$('#jIos');if(io)io.onclick=()=>iosPage(inv)}
+function iosPage(inv){const u=(location.origin+location.pathname).replace(/index\.html$/,'')+'#g='+inv.k+(inv.n?'&n='+encodeURIComponent(inv.n):'');
+  setPage(`<div class="obbig">📲</div><h2>So geht’s in der App</h2><p>Links öffnen sich auf dem iPhone immer in Safari. So kommst du in der App in die Gruppe:</p>
+    <ol class="steps"><li>Tippe hier auf „Einladung kopieren“.</li><li>Öffne die Ski-App auf dem Home-Bildschirm.</li><li>Tippe dort auf „Einladung einfügen“.</li></ol>
+    <button class="btn" id="jCopy">Einladung kopieren</button><p class="foot" id="jHint">Oder lass dir von jemandem aus der Gruppe einen Code zeigen und gib ihn in der App ein.</p>`);
+  $('#jCopy').onclick=async()=>{try{await navigator.clipboard.writeText(u);$('#jCopy').textContent='✓ Kopiert, jetzt die App öffnen'}catch(e){$('#jHint').textContent='Kopieren geht hier nicht. Halte den Link gedrückt: '+u}}}
+function afterJoin(){showTab('heute');if(gpsOn)closePage();else gpsPage()}
+// GPS-Frage direkt nach dem Beitritt
+function gpsPage(){if(!navigator.geolocation){closePage();return}const h=`<div class="obbig">📍</div><h2>Standort für deine Gruppe einschalten?</h2><p>Dann sehen dich deine Freunde auf der Karte, solange die App offen ist. Du kannst es jederzeit mit einem Tipp stoppen.</p><button class="btn" id="jGps">GPS einschalten</button><button class="btn plainb" id="jLater">Später</button><p class="foot">Dein Handy fragt gleich nach. Tippe dort auf „Erlauben“.</p>`;
+  if(page)setPage(h);else openPage(h);$('#jGps').onclick=()=>{closePage();if(!share)setShare(true);startGps()};$('#jLater').onclick=()=>closePage()}
+async function pasteInvite(){let t='';try{t=await navigator.clipboard.readText()}catch(e){}const inv=readInv(t.trim());if(inv){showInvite(inv);return}
+  openPage(`<h2>Einladung einfügen</h2><p>${t?'In der Zwischenablage ist keine Einladung. ':''}Kopiere die Nachricht mit dem Link in WhatsApp und füge sie hier ein.</p><input id="jLink" class="namein" placeholder="Hier einfügen" aria-label="Einladungslink" autocomplete="off"><p class="oberr" id="jErr" role="alert"></p><button class="btn" id="jLinkGo">Weiter</button><button class="btn plainb" data-j="code">Lieber Code eingeben</button>`);
+  $('#jLink').focus();const go=()=>{const i=readInv($('#jLink').value.trim());if(i)showInvite(i);else $('#jErr').textContent='Das ist keine gültige Einladung.'};$('#jLinkGo').onclick=go;$('#jLink').oninput=()=>{const i=readInv($('#jLink').value.trim());if(i)showInvite(i)};enter('#jLink','#jLinkGo')}
+async function newGroup(){if(!me.name){openPage(`<h2>Neue Skigruppe</h2><p>So sehen dich die anderen auf der Karte.</p>${nameField()}<button class="btn" id="jNew">Gruppe gründen</button>`);$('#jName').focus();enter('#jName','#jNew');$('#jNew').onclick=()=>{if(takeName())newGroup()};return}
+  await joinGroup(b64u.enc(crypto.getRandomValues(new Uint8Array(18))));openInvite()}
+
+// Kurzer Code: Der Gruppenschlüssel wird nie mit dem Code allein verschlüsselt verschickt.
+// Beide Handys tauschen Einmal-Schlüssel aus (ECDH), der Code beweist nur, dass es die richtigen zwei sind.
+const CODE_MS=10*6e4,CL='ABCDEFGHJKLMNPRSTUVWXYZ';
+const normCode=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+function makeCode(){const pick=n=>{let v;const m=256-256%n;do v=crypto.getRandomValues(new Uint8Array(1))[0];while(v>=m);return v%n};let s='';for(let i=0;i<4;i++)s+=CL[pick(CL.length)];s+='-';for(let i=0;i<4;i++)s+=pick(10);return s}
+async function codeKeys(code){const te=new TextEncoder(),b=await crypto.subtle.importKey('raw',te.encode(normCode(code)),'PBKDF2',false,['deriveBits']);const d=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:te.encode('zskiapp/pair/v1'),iterations:600000},b,512));
+  return {key:await crypto.subtle.importKey('raw',d.slice(0,32),'AES-GCM',false,['encrypt','decrypt']),topic:'zskiapp/pair/'+[...d.slice(32,48)].map(x=>x.toString(16).padStart(2,'0')).join('')}}
+const enc=async(key,o)=>{const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(o)))),m=new Uint8Array(12+c.length);m.set(iv);m.set(c,12);return m};
+const dec=async(key,m)=>{const a=new Uint8Array(m);return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(0,12)},key,a.slice(12))))};
+const newPair=()=>crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},false,['deriveBits']);
+const pubOf=async p=>b64u.enc(new Uint8Array(await crypto.subtle.exportKey('raw',p.publicKey)));
+async function sharedKey(p,pub){const k=await crypto.subtle.importKey('raw',b64u.dec(pub),{name:'ECDH',namedCurve:'P-256'},false,[]);const b=await crypto.subtle.deriveBits({name:'ECDH',public:k},p.privateKey,256);return crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',b),'AES-GCM',false,['encrypt','decrypt'])}
+function pairNet(sub,onMsg,onUp){const cs=BROKERS.map(u=>{const c=mqtt.connect(u,{clientId:'zp_'+Math.random().toString(36).slice(2,12),clean:true,keepalive:30,reconnectPeriod:3000,connectTimeout:10000});c.on('connect',()=>{c.subscribe(sub,{qos:1});if(onUp)onUp()});c.on('error',()=>{});c.on('message',(t,m)=>onMsg(t,m));return c});
+  return {send(t,m){let n=0;for(const c of cs)if(c.connected){c.publish(t,m,{qos:1});n++}return n},up:()=>cs.some(c=>c.connected),end(){cs.forEach(c=>c.end(true))}}}
+// Wer einlädt, antwortet auf Anfragen, solange die Seite offen ist
+async function hostCode(code,k,onJoin){await loadMqtt();const {key,topic}=await codeKeys(code),pair=await newPair(),pub=await pubOf(pair),until=Date.now()+CODE_MS,seen=new Set();
+  const net=pairNet(topic+'/#',async(t,m)=>{if(!/\/q$/.test(t)||Date.now()>until)return;try{const q=await dec(key,m);if(!q||!/^[a-z0-9]{6,20}$/.test(q.id))return;const sk=await sharedKey(pair,q.pk);net.send(topic+'/a/'+q.id,await enc(key,{pk:pub,c:b64u.enc(await enc(sk,{k,n:me.name}))}));if(!seen.has(q.id)){seen.add(q.id);onJoin(String(q.n||'').slice(0,20))}}catch(e){}});
+  return {until,net}}
+async function askCode(code,name,alive){await loadMqtt();const {key,topic}=await codeKeys(code),pair=await newPair(),id=Math.random().toString(36).slice(2,10).padEnd(8,'0'),q=await enc(key,{id,n:name,pk:await pubOf(pair)});
+  return new Promise(res=>{let done=false,wasUp=false;const t0=Date.now(),fin=v=>{if(done)return;done=true;clearInterval(iv);net.end();res(v)};
+    const ask=()=>{if(net&&net.send(topic+'/q',q))wasUp=true};
+    const net=pairNet(topic+'/a/'+id,async(t,m)=>{try{const a=await dec(key,m),v=await dec(await sharedKey(pair,a.pk),b64u.dec(a.c));if(readInvite(v.k))fin({k:v.k,n:String(v.n||'').slice(0,20)})}catch(e){}},()=>setTimeout(ask,150));
+    const iv=setInterval(()=>{if(!alive())return fin({err:'stop'});if(Date.now()-t0>20000)return fin({err:wasUp?'none':'net'});ask()},2000)})}
+let host=null;function endHost(){if(host){clearInterval(host.iv);if(host.net)host.net.end();host.dead=true;host=null}}
+async function openInvite(){if(!grp)return;if(!me.name){showTab('gruppe');showSetup();return}endHost();const h=host={};
+  openPage(`<h2>Freunde einladen</h2><p>Wähle einen Weg. Nur Leute einladen, die deinen Standort sehen dürfen.</p>
+    <button class="btn wab" id="iWa">Per WhatsApp schicken</button>
+    <div class="codebox"><span>Oder Code vorlesen</span><b id="iCode">····–····</b><small id="iLeft">Code wird erstellt …</small></div>
+    <div class="qr" id="iQr"></div><p class="foot" style="text-align:center">Oder mit der Handy-Kamera scannen</p>
+    <button class="btn plainb" id="iCopy">Link kopieren</button>`,endHost);
+  $('#iWa').onclick=()=>$('#shWa').click();
+  $('#iCopy').onclick=async()=>{try{await navigator.clipboard.writeText(inviteUrl());$('#iCopy').textContent='✓ Link kopiert'}catch(e){$('#iCopy').outerHTML=`<p class="linkbox">${esc(inviteUrl())}</p>`}};
+  (async()=>{try{if(!window.qrcode)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='lib/qrcode.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});const q=qrcode(0,'M');q.addData(inviteUrl());q.make();if(!h.dead)$('#iQr').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true})}catch(e){if(!h.dead)$('#iQr').hidden=true}})();
+  const fresh=async()=>{if(h.net)h.net.end();h.net=null;clearInterval(h.iv);const code=makeCode();try{const r=await hostCode(code,grp.k,n=>{if(!h.dead){toast((n||'Jemand')+' ist dabei');const l=$('#iLeft');if(l)l.dataset.ok=n||'Jemand';if(h.tick)h.tick()}});if(h.dead){r.net.end();return}h.net=r.net;$('#iCode').textContent=code;
+      const tick=()=>{const l=$('#iLeft');if(!l)return;const s=Math.round((r.until-Date.now())/1000);if(s<=0){clearInterval(h.iv);r.net.end();h.net=null;$('#iCode').textContent='abgelaufen';l.innerHTML='<button class="lnk" id="iNew">Neuen Code zeigen</button>';$('#iNew').onclick=()=>{l.textContent='Code wird erstellt …';fresh()};return}
+        l.textContent=(l.dataset.ok?`✓ ${l.dataset.ok} ist dabei · `:'')+(r.net.up()?`gilt noch ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')} · diese Seite offen lassen`:'Kein Netz: Der Code geht nur mit Internet')};h.tick=tick;tick();h.iv=setInterval(tick,1000)}
+    catch(e){if(!h.dead)$('#iLeft').textContent='Code geht gerade nicht. Nimm WhatsApp oder den QR-Code.'}};
+  fresh()}
+function openCode(){const o=openPage(`<h2>Code eingeben</h2><p>Jemand aus der Gruppe tippt auf „Freunde einladen“ und liest dir den Code vor.</p>${nameField()}<label class="obl" for="jCode">Code</label><input id="jCode" class="namein codein" maxlength="12" placeholder="ABCD-1234" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go"><p class="oberr" id="jErr" role="alert"></p>
+    ${grp?'<p class="obwarn">Du bist schon in einer Gruppe. Beim Beitreten verlässt du sie.</p>':''}<button class="btn" id="jCodeGo">Beitreten</button>`);
+  $(me.name?'#jCode':'#jName').focus();enter('#jName','#jCodeGo');enter('#jCode','#jCodeGo');
+  $('#jCode').oninput=()=>{const v=normCode($('#jCode').value).slice(0,8);$('#jCode').value=v.length>4?v.slice(0,4)+'-'+v.slice(4):v;$('#jErr').textContent=''};
+  $('#jCodeGo').onclick=async()=>{const er=$('#jErr'),b=$('#jCodeGo'),c=normCode($('#jCode').value);if(b.disabled)return;if(!/^[A-Z]{4}\d{4}$/.test(c)){er.textContent='Der Code hat 4 Buchstaben und 4 Zahlen.';$('#jCode').focus();return}
+    if(!me.name&&!takeName())return;if(!navigator.onLine){er.textContent='Kein Netz. Der Code geht nur mit Internet.';return}
+    b.disabled=true;b.textContent='Suche deine Gruppe …';er.textContent='';let r;try{r=await askCode(c,me.name,()=>page&&page.o==o)}catch(e){r={err:'net'}}
+    if(!page||page.o!=o)return;if(r.err){b.disabled=false;b.textContent='Nochmal versuchen';er.textContent=r.err=='net'?'Keine Verbindung. Prüfe dein Internet.':'Keine Gruppe gefunden. Stimmt der Code? Er gilt 10 Minuten, und die andere Person muss die Einladungsseite offen haben.';return}
+    if(grp&&grp.k==r.k){closePage();toast('Du bist schon in dieser Gruppe');return}b.textContent='Moment …';await joinGroup(r.k);afterJoin()}}
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-j]');if(!b)return;const a=b.dataset.j;if(a=='paste')pasteInvite();else if(a=='code')openCode();else if(a=='new')newGroup();else if(a=='invite')openInvite();else if(a=='gps'){if(!share)setShare(true);startGps()}});
+
+// Großer Knopf auf „Heute“, solange etwas fehlt
+function drawTop(el){let h='';if(!ART&&me.name){
+  if(!grp)h=groupStart();
+  else if(gpsState=='denied')h=`<div class="card gpsc"><h2>📍 Standort ist gesperrt</h2><p>Dein Handy erlaubt der App den Standort noch nicht. So geht’s:</p><ol class="steps">${IOS?`<li>iPhone-Einstellungen › Datenschutz &amp; Sicherheit › Ortungsdienste: einschalten.</li><li>Dort „Safari-Websites“ antippen: „Beim Verwenden der App“ wählen.</li><li>Hierher zurück und „Nochmal versuchen“.</li>`:ANDROID?`<li>${isApp()?'App-Symbol lange drücken › App-Info':'In Chrome links neben der Adresse auf das Symbol tippen'} › Berechtigungen.</li><li>„Standort“ erlauben.</li><li>Hierher zurück und „Nochmal versuchen“.</li>`:`<li>Neben der Adresse im Browser auf das Symbol tippen.</li><li>„Standort“ erlauben, dann „Nochmal versuchen“.</li>`}</ol><button class="btn" data-j="gps">Nochmal versuchen</button></div>`;
+  else if(!gpsOn)h='<button class="btn gpsbig" data-j="gps">'+ICO.pin+'<span>GPS einschalten<small>Damit dich deine Gruppe live sieht</small></span></button>'}
+  setHtml(el,h)}
+
 // Beim Verlassen den eigenen Standort aus der Gruppe löschen
 async function quitGroup(){const d=db;db=null;clearTimeout(pubT);pubT=0;grpConn=0;people=[];meet=null;chat=[];store.set('gstate',null);if(!d||!d.close)return;
   try{await d.doc('crew/'+me.id).set(null);await d.doc('crewtrack/'+me.id).set(null)}catch(e){}setTimeout(()=>{d.close();store.set('gstate',null)},1500);await new Promise(r=>setTimeout(r,1600))}
-async function joinGroup(k){if(db)await quitGroup();grp={k};store.set('grp',grp);people=[];meet=null;chat=[];trN=-1;lastTr=0;drawGroupCard();await connectGroup();toast('Du bist in der Gruppe');saveMine(true);drawPeople()}
+async function joinGroup(k){if(db)await quitGroup();seenPeople=false;grp={k};store.set('grp',grp);people=[];meet=null;chat=[];trN=-1;lastTr=0;drawGroupCard();await connectGroup();toast(navigator.onLine?'Du bist in der Gruppe':'Du bist dabei. Die anderen siehst du, sobald du Netz hast');saveMine(true);drawPeople()}
 async function leaveGroup(){const on=grpConn;grp=null;store.set('grp',null);const q=quitGroup();drawGroupCard();drawPeople();drawDyn();drawChat();note('Keine Gruppe. Gründe eine oder tritt per Link bei.');toast(on?'Gruppe verlassen, dein Standort ist gelöscht':'Gruppe verlassen. Ohne Netz bleibt dein letzter Standort dort sichtbar');await q}
 
 // Gemeinsame Daten: in Claude die Artifact-Datenbank, sonst die verschlüsselte Gruppe
@@ -723,7 +813,7 @@ function wire(){trk={};const num=v=>typeof v=='number'&&isFinite(v)?v:null;const
       if(v.tracks&&typeof v.tracks=='object')for(const k in v.tracks)if(/^\d{4}-\d\d-\d\d$/.test(k)&&Array.isArray(v.tracks[k]))tracks[k]=v.tracks[k].filter(q=>Array.isArray(q)&&num(q[0])!=null&&num(q[1])!=null).slice(-3000);
       const hd=num(v.hd),sp=num(v.sp);return {id:d.id,hd,sp,name:String(v.name||'?').slice(0,20),color:/^#[0-9a-f]{6}$/i.test(v.color)?v.color:'#8e8e93',la:num(v.la),lo:num(v.lo),t:num(v.t)||0,share:v.share!==false,tracks:Object.keys(tracks).length?tracks:trk[d.id]||{}}});
     const srv=people.find(p=>p.id==me.id);if(ART&&srv&&srv.t>(mine.t||0)&&srv.la!=null){mine={la:srv.la,lo:srv.lo,t:srv.t,tracks:srv.tracks};store.set('mine',mine)}
-    const o=people.filter(p=>p.id!=me.id).length;if(ART)note(`● Live verbunden · ${o} ${o==1?'weitere Person':'weitere Personen'}`);else syncText();const f=!seenPeople&&o>0;if(f)seenPeople=true;drawPeople();drawDyn();if(f)homeView(400)},
+    const o=people.filter(p=>p.id!=me.id).length;if(ART)note(`● Live verbunden · ${o} ${o==1?'weitere Person':'weitere Personen'}`);else syncText();if(me.auto&&o>0){const used=new Set(people.filter(p=>p.id!=me.id).map(p=>p.color));if(used.has(me.color)){const c=COLORS.find(c=>!used.has(c));if(c){me.color=c;saveMine(true)}}me.auto=false;store.set('me',me)}const f=!seenPeople&&o>0;if(f)seenPeople=true;drawPeople();drawDyn();if(f)homeView(400)},
     ()=>{clearTimeout(timer);note('Verbindung zur Gruppe getrennt. Seite später neu öffnen.')});
   if(!ART)db.collection('crewtrack').onSnapshot(snap=>{trk={};for(const d of snap.docs){const v=d.data()||{},o={};if(v.tracks&&typeof v.tracks=='object')for(const k in v.tracks)if(/^\d{4}-\d\d-\d\d$/.test(k)&&Array.isArray(v.tracks[k]))o[k]=v.tracks[k].filter(q=>Array.isArray(q)&&num(q[0])!=null&&num(q[1])!=null).slice(-600);trk[d.id]=o}
     for(const p of people)if(trk[p.id]&&p.share)p.tracks=trk[p.id];drawDyn();if(tab=='gruppe')drawDays()},()=>{});
@@ -801,25 +891,23 @@ $('#saverSw').onchange=ev=>{saveMan=ev.target.checked;store.set('saver',saveMan)
 if(navigator.getBattery)navigator.getBattery().then(b=>{const f=()=>{const was=batLow;batLow=b.level<.3&&!b.charging;if(was!=batLow){applySaver();if(batLow)toast('Akku unter 30 %: Akku-Sparmodus an')}};b.addEventListener('levelchange',f);b.addEventListener('chargingchange',f);f()}).catch(()=>{});
 applySaver();
 // Erster Start
-function onboarding(force){if(!force&&(store.get('onb',false)||me.name)){store.set('onb',true);return}
-  const o=document.createElement('div');o.className='onb';document.body.appendChild(o);let step=0,col=me.color;
-  const steps=ART?['name']:['name','gps','group'];
+let invNow=null;
+function onboarding(force){if(!force&&(invNow||page)){return}
+  if(!force&&(store.get('onb',false)||me.name)){store.set('onb',true);return}
+  const o=document.createElement('div');o.className='onb';document.body.appendChild(o);let step=0,col=me.color,picked=false;
+  const steps=ART?['name']:['name','group'];
   const done=()=>{store.set('onb',true);o.remove();drawToday();drawPeople();drawDyn()};
   function show(){const s=steps[step],dots=`<div class="dots">${steps.map((_,i)=>`<i class="${i==step?'on':''}"></i>`).join('')}</div>`;
-    if(s=='name'){o.innerHTML=`<div class="ob"><img src="icon-192.png" alt="" class="obi"><h2>Servus in Zürs!</h2><p>Drei kurze Schritte, dann kann’s losgehen.</p>
+    if(s=='name'){o.innerHTML=`<div class="ob"><img src="icon-192.png" alt="" class="obi"><h2>Servus in Zürs!</h2><p>${ART?'So sehen dich die anderen auf der Karte.':'Nur dein Name, dann kann’s losgehen.'}</p>
       <label class="obl">Wie heißt du?</label><input id="obName" class="namein" maxlength="20" placeholder="Vorname" value="${esc(me.name)}" autocomplete="given-name">
       <label class="obl">Deine Farbe auf der Karte</label><div class="colors obc">${COLORS.map(c=>`<button data-c="${c}" aria-label="Farbe" aria-pressed="${c==col}" style="background:${c}"></button>`).join('')}</div>
       <button class="btn" id="obNext">Weiter</button>${dots}</div>`;
-      o.querySelector('.obc').onclick=ev=>{const b=ev.target.closest('[data-c]');if(!b)return;col=b.dataset.c;o.querySelectorAll('.obc button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.c==col))};
+      o.querySelector('.obc').onclick=ev=>{const b=ev.target.closest('[data-c]');if(!b)return;picked=true;col=b.dataset.c;o.querySelectorAll('.obc button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.c==col))};
       $('#obName').onkeydown=ev=>{if(ev.key=='Enter')$('#obNext').click()};
-      $('#obNext').onclick=()=>{const n=$('#obName').value.trim().replace(/\s+/g,' ');if(!n){$('#obName').focus();return}me.name=n.slice(0,20);me.color=col;store.set('me',me);saveMine(true);step++;step<steps.length?show():done()}}
-    else if(s=='gps'){o.innerHTML=`<div class="ob"><div class="obbig">📍</div><h2>Standort erlauben</h2><p>Damit siehst du dich auf der Karte, deine Freunde sehen dich, und die App warnt dich vor dem letzten Lift. Dein Standort geht nur verschlüsselt an deine Gruppe.</p>
-      <button class="btn" id="obGps">Standort erlauben</button><button class="btn plainb" id="obSkip">Später</button>${dots}</div>`;
-      $('#obGps').onclick=()=>{startGps();step++;show()};$('#obSkip').onclick=()=>{step++;show()}}
-    else{const inG=!!grp;o.innerHTML=`<div class="ob"><div class="obbig">👋</div><h2>${inG?'Du bist in der Gruppe':'Deine Skigruppe'}</h2><p>${inG?'Du siehst jetzt, wo die anderen sind, und kannst im Chat schreiben.':'Gründe eine Gruppe und schick den Link per WhatsApp, oder füge einen Link ein, den du bekommen hast.'}</p>
-      ${inG?'<button class="btn" id="obDone">Los geht’s</button>':`<button class="btn" id="obNew">Neue Gruppe gründen</button><div class="join"><input id="obLink" placeholder="Einladungslink einfügen" aria-label="Einladungslink"><button id="obJoin">Beitreten</button></div><button class="btn plainb" id="obDone">Später</button>`}${dots}</div>`;
-      $('#obDone').onclick=done;const nb=$('#obNew');if(nb)nb.onclick=async()=>{await joinGroup(b64u.enc(crypto.getRandomValues(new Uint8Array(18))));done();showTab('gruppe')};
-      const jb=$('#obJoin');if(jb)jb.onclick=async()=>{const k=readInvite($('#obLink').value.trim());if(!k){toast('Das ist kein gültiger Einladungslink.');return}await joinGroup(k);done();showTab('gruppe')}}}
+      $('#obNext').onclick=()=>{const n=$('#obName').value.trim().replace(/\s+/g,' ');if(!n){$('#obName').focus();return}me.name=n.slice(0,20);me.color=col;me.auto=!picked;store.set('me',me);saveMine(true);step++;step<steps.length?show():done()}}
+    else{const inG=!!grp;o.innerHTML=`<div class="ob"><div class="obbig">👋</div><h2>${inG?'Du bist in der Gruppe':'Deine Skigruppe'}</h2><p>${inG?'Du siehst auf „Heute“, wo die anderen sind.':'Hast du eine Einladung bekommen oder startest du eine neue Gruppe?'}</p>
+      ${inG?'':'<button class="btn" id="obP">Einladung einfügen</button><button class="btn plainb" id="obC">Code eingeben</button><button class="btn plainb" id="obN">Neue Gruppe gründen</button>'}<button class="btn ${inG?'':'plainb'}" id="obDone">${inG?'Los geht’s':'Später'}</button>${dots}</div>`;
+      $('#obDone').onclick=()=>{done();if(inG&&!gpsOn)gpsPage()};if(!inG){$('#obP').onclick=()=>{done();pasteInvite()};$('#obC').onclick=()=>{done();openCode()};$('#obN').onclick=()=>{done();newGroup()}}}}
   show()}
 $('#obAgain').onclick=()=>onboarding(true);
 setTimeout(()=>onboarding(false),400);
@@ -861,7 +949,7 @@ async function offlineState(){if(ART){$('#offSub').textContent='Offline geht nur
   const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   $('#installSub').textContent=standalone?'Installiert ✓':'iPhone: in Safari Teilen › Zum Home-Bildschirm. Android: Menü › App installieren.';
   if(!('serviceWorker' in navigator)){$('#offSub').textContent='Dieser Browser kann nichts offline speichern.';return}
-  try{await navigator.serviceWorker.ready;const c=await caches.open('zs-app-9');const ks=await c.keys();const all=tileList(),tc=await caches.open('zs-tiles-'+TV),n=(await tc.keys()).filter(r=>/\/tiles\/[ab]\//.test(r.url)).length,ok=ks.length>=6;$('#offSub').textContent=!ok?'Wird gespeichert …':n>=all.length?'Gespeichert: funktioniert ohne Netz, auch in der Nahansicht':`Funktioniert ohne Netz · scharfe Nahansicht ${Math.round(n/all.length*100)} %`;$('#offVal').textContent=ok&&n>=all.length?'✓':''}catch(e){$('#offSub').textContent='Wird beim nächsten Start gespeichert.'}}
+  try{await navigator.serviceWorker.ready;const c=await caches.open('zs-app-10');const ks=await c.keys();const all=tileList(),tc=await caches.open('zs-tiles-'+TV),n=(await tc.keys()).filter(r=>/\/tiles\/[ab]\//.test(r.url)).length,ok=ks.length>=6;$('#offSub').textContent=!ok?'Wird gespeichert …':n>=all.length?'Gespeichert: funktioniert ohne Netz, auch in der Nahansicht':`Funktioniert ohne Netz · scharfe Nahansicht ${Math.round(n/all.length*100)} %`;$('#offVal').textContent=ok&&n>=all.length?'✓':''}catch(e){$('#offSub').textContent='Wird beim nächsten Start gespeichert.'}}
 if(!ART&&'serviceWorker' in navigator&&location.protocol=='https:'){let had=!!navigator.serviceWorker.controller,rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl){rl=true;location.reload()}});
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});setTimeout(offlineState,2500);setTimeout(saveTiles,8000)}).catch(()=>{})}
 
@@ -872,12 +960,13 @@ drawFilters();drawLayers();applyFrac(tabFrac('heute'));drawLines();drawDyn();dra
 if(!ART&&store.get('gps',false)&&me.name)startGps();// erst hier: braucht den Akku-Modus
 setInterval(()=>{if(document.visibilityState!='visible')return;demoT+=2;if(demo&&!g0&&!anim&&layers.people)drawDyn();if(demoT%20==0){drawPeople();if(!g0&&!anim&&!demo)drawDyn()}},2000);
 // Zurück aus dem Hintergrund: GPS und Verbindung sofort wieder aufnehmen
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='hidden'){if(storeT)flushMine();return}if(gpsOn)watchGps();if(db&&db.wake&&!grpConn)db.wake();drawPeople();drawDyn()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='hidden'){if(storeT)flushMine();return}if(gpsOn)watchGps();else if(gpsState=='denied'&&navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state=='granted')startGps()}).catch(()=>{});if(db&&db.wake&&!grpConn)db.wake();drawPeople();drawDyn()});
 if(!ART){loadLive();setInterval(()=>{if(document.visibilityState=='visible'&&navigator.onLine&&(!LIVE||Date.now()-LIVE.t>10*6e4))loadLive()},60000);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible'&&navigator.onLine&&(!LIVE||Date.now()-LIVE.t>10*6e4))loadLive()})}
 (async()=>{
   if(ART){note('Verbinde mit der Gruppe …');try{db=await window.claude.use('db')}catch(e){db=null}
     drawGroupCard();if(!db){note('Gruppen-Sync ist hier nicht verfügbar. Deine Daten bleiben auf diesem Gerät.');return}wire();return}
-  const inv=readInvite(location.hash);if(inv){history.replaceState(null,'',location.pathname);if(!grp||grp.k!=inv){grp={k:inv};store.set('grp',grp);setTimeout(()=>{showTab('gruppe');toast(me.name?'Willkommen in der Gruppe':'Willkommen! Wie heißt du?')},300)}}
+  const takeHash=()=>{const inv=readInv(location.hash);if(inv)history.replaceState(null,'',location.pathname);return inv};invNow=takeHash();
+  addEventListener('hashchange',()=>{const i=takeHash();if(i)showInvite(i)});if(invNow)showInvite(invNow);
   drawGroupCard();if(grp)await connectGroup();else note('Keine Gruppe. Gründe eine oder tritt per Link bei.')})();
 }
